@@ -62,7 +62,7 @@ const refreshDraftKey=id=>'fail.feedback.draft.'+id;
 const localFormKey=(kind,id)=>'fail.form.draft.'+kind+':'+id;
 function draftKey(form){
   if(!form)return '';
-  if(['prepare','criterion','criterion-edit','qualification','outcome','achievement','replacement','extend','edit-opportunity'].includes(form.dataset.form))return localFormKey(form.dataset.form,(form.closest('[data-id]')?.dataset.id??'')+ (form.dataset.criterion?':'+form.dataset.criterion:''));
+  if(['prepare','criterion','criterion-edit','qualification','outcome','achievement','replacement','extend','edit-opportunity','quick-reflection'].includes(form.dataset.form))return localFormKey(form.dataset.form,(form.closest('[data-id]')?.dataset.id??'')+ (form.dataset.criterion?':'+form.dataset.criterion:''));
   if(form.dataset.form==='new-opportunity')return localFormKey('new-opportunity','new');
   if(form.dataset.form==='journal'&&journalEditing)return localFormKey('journal',journalEditing);
   return '';
@@ -162,11 +162,11 @@ function renderDashboard(){
   const queued=trailheadSlots(rows).map(x=>x.opportunity).filter(o=>trailheadStatus(o)==='committed');
   const active=[...d.active].sort((a,b)=>(a.preparation.personalCutoff||'9999').localeCompare(b.preparation.personalCutoff||'9999'));
   const upcoming=[...rows].filter(o=>!o.submission&&(o.preparation?.personalCutoff||'')>=dateLocal()).sort((a,b)=>a.preparation.personalCutoff.localeCompare(b.preparation.personalCutoff)).slice(0,3);
-  const metric=(n,t)=>'<div class="metric"><strong>'+n+'</strong><span>'+t+'</span></div>';
+  
   return '<div class="hero"><section class="panel warm"><div class="hero-copy">'+heading('My challenge',c.title,'Put yourself out there, one ask at a time.')+'</div>'+
     '<div class="actions"><button class="primary" data-action="to-atlas">Find an ask</button><button data-action="surprise">Surprise me</button></div></section>'+
-    '</div>'+renderTrail(c,d)+
-    '<section class="panel"><h2>What you tried</h2><div class="metric-grid">'+metric(d.attempts,'Asks sent')+metric(d.accepted,'Accepted')+metric(d.rejected,'Rejected')+metric(d.pending,'Awaiting response')+'</div>'+
+    '</div>'+renderTrail(c)+
+    (d.achievements.length?'<section class="panel"><h2>Other wins</h2>':'<section hidden>')+
     (d.achievements.length?'<ul class="plain">'+d.achievements.slice(-5).reverse().map(a=>'<li>'+e(pretty(a.type))+': '+e(a.label)+'</li>').join('')+'</ul>':'')+'</section>'+
     '<div class="grid"><section class="panel"><h2>Next small steps</h2><p class="muted small">Your weekly rhythm: '+c.weeklyCadence+' '+(c.weeklyCadence===1?'ask':'asks')+'.</p>'+
     (active.length?'<h3>In preparation</h3><ul class="plain">'+active.slice(0,5).map(o=>'<li><button class="subtle" data-action="open-row" data-target="'+e(o.id)+'" data-panel-target="preparation">'+e(o.title)+'</button><p class="small">'+e(o.firstAction||o.preparation?.minimum||'Decide the smallest viable ask.')+'</p></li>').join('')+'</ul>':'<p>No active preparation. Your time is still yours.</p>')+
@@ -184,7 +184,7 @@ function densityControls(){
     (v==='cards'?control('card-size','Card size',[['small','S'],['medium','M'],['large','L']],c.cardSize)+'<label class="grid-choice"><span class="sr">Grid columns</span><select data-layout="columns" aria-label="Grid columns">'+custom({'0':'Auto columns',2:'2 columns',3:'3 columns',4:'4 columns',5:'5 columns'},String(c.gridColumns??0))+'</select></label>':'');
 }
 function atlasClass(){
-  const c=currentConfig();return 'cards size-'+c.cardSize+' mode-'+c.view+(c.gridColumns?' columns-'+c.gridColumns:'');
+  const c=currentConfig();return 'cards mode-'+c.view+(c.view==='cards'?' size-'+c.cardSize+(c.gridColumns?' columns-'+c.gridColumns:''):'');
 }
 function filterFields(){
   const cats=[...new Set([...currentConfig().categories,...state.opportunities.map(o=>o.category)])].sort();
@@ -297,13 +297,13 @@ function detail(o){
     (p.doneDefinition?'<p class="small"><strong>Enough:</strong> '+e(p.doneDefinition)+'</p>':'')+
     (p.personalCutoff?'<p class="small"><strong>Your cutoff:</strong> '+date(p.personalCutoff)+'</p>':'')+
     '<details data-subpanel="prepare-edit"><summary>Adjust preparation plan</summary><form data-form="prepare" class="form-grid"><label>Effort<select name="effort">'+opts(['micro','small','medium','large','special'],p.effort??'small')+'</select></label>'+
-    '<label>Explicit budget (minutes)<input name="budgetMinutes" type="number" min="1" max="10080" value="'+val(p.budgetMinutes)+'" placeholder="Use default"></label>'+
+    '<label>Timebox (minutes)<input name="budgetMinutes" type="number" min="1" max="10080" value="'+val(p.budgetMinutes)+'" placeholder="Use default"></label>'+
     '<label>Personal cutoff<input name="personalCutoff" type="date" value="'+val(p.personalCutoff)+'"></label>'+
-    '<label>Already invested (whole minutes)<input name="invested" type="number" min="0" max="525600" value="'+Math.floor((p.elapsedSeconds??0)/60)+'" '+(p.runningSince?' readonly':'')+'></label>'+
+    '<details class="full" data-subpanel="advanced-prep"><summary>Optional preparation details</summary><div class="form-grid"><label>Already invested (whole minutes)<input name="invested" type="number" min="0" max="525600" value="'+Math.floor((p.elapsedSeconds??0)/60)+'" '+(p.runningSince?' readonly':'')+'></label>'+
     '<label class="full">Minimum viable ask<textarea name="minimum" maxlength="4000">'+e(p.minimum||'')+'</textarea></label>'+
     '<label class="full">Small preparation steps (one per line)<textarea name="steps" maxlength="15000">'+e((p.steps??[]).join('\n'))+'</textarea></label>'+
     '<label class="full">Definition of done<textarea name="doneDefinition" maxlength="4000">'+e(p.doneDefinition||'')+'</textarea></label>'+
-    '<label class="full">Draft and preparation notes<textarea name="notes" maxlength="12000">'+e(p.notes||'')+'</textarea></label><button type="submit">Save preparation</button></form></details>'+
+    '<label class="full">Draft and preparation notes<textarea name="notes" maxlength="12000">'+e(p.notes||'')+'</textarea></label></div></details><button type="submit" class="primary">Save timebox &amp; plan</button></form></details>'+
     '<p class="small">Status: '+e(pretty(p.status??'inactive'))+'. <span data-clock>Time invested: '+formatTime(elapsed(p))+'</span></p><p class="alert" data-expiry hidden>Budget reached. Pause and decide: record an ask you made, simplify, defer, or explicitly extend. The budget never extends itself.</p>'+
     '<div class="actions">'+
     (!s&&p.status!=='active'?'<button class="primary" data-action="start-prep">Start preparation</button>':'')+
@@ -316,10 +316,10 @@ function detail(o){
       '<form data-form="achievement" class="form-grid"><label>Other achievement<select name="type">'+opts(milestones,'shortlisted')+'</select></label><label>What happened?<input name="label" maxlength="240" required></label><button type="submit">Add achievement</button></form>'+
       ((s.achievements??[]).length?'<ul class="plain">'+s.achievements.map(a=>'<li>'+e(pretty(a.type))+': '+e(a.label)+'</li>').join('')+'</ul>':'')
       :'<form data-form="submission"><p class="small">This is a private record, not a send button.</p><label class="check"><input type="checkbox" name="confirmed" value="yes" required> I have already made the ask outside FAIL.</label><button type="submit">Record submission</button></form>')+
-    '<div class="actions"><button data-action="new-journal">Write a reflection</button></div>'+close+
+    '<details data-subpanel="reflection"><summary>Write a private reflection</summary><form data-form="quick-reflection" class="form-grid"><label class="full">Title<input name="title" maxlength="240" required value="'+val(o.title)+'"></label><label class="full">Reflection<textarea name="body" maxlength="12000" required></textarea></label><button type="submit">Save reflection</button></form></details>'+close+
     panel('history','History & changes',o.history?.length?'Replacement recorded':'Keep your options open')+(canRelease(o)?'<p class="small">Remove this planned ask without deleting your review.</p><button data-action="release-commitment">Remove from my challenge</button>':'')+
     (o.history?.length?'<ul class="plain">'+o.history.map(h=>'<li>'+e(byId(h.replacementId)?.title||h.replacementId)+' · '+e(h.at.slice(0,10))+' · '+e(h.reason)+'</li>').join('')+'</ul>':'<p class="small">No replacements. Replacing never deletes a previous attempt, review or reflection.</p>')+
-    '<details><summary>Add a replacement</summary><form data-form="replacement" class="form-grid">'+
+    '<details data-subpanel="edit-opportunity"><summary>Edit opportunity details</summary><form data-form="edit-opportunity" class="form-grid"><label class="full">Title<input name="title" maxlength="240" required value="'+val(o.title)+'"></label><label>Organization<input name="organization" maxlength="240" required value="'+val(o.organization)+'"></label><label>Category<input name="category" maxlength="240" required value="'+val(o.category)+'"></label><label class="full">Actual ask<textarea name="ask" required maxlength="12000">'+e(o.ask)+'</textarea></label><label class="full">Desired outcome<textarea name="outcome" required maxlength="12000">'+e(o.outcome)+'</textarea></label><label>Availability<select name="availability">'+opts(availability,o.availability)+'</select></label><label>Deadline<input name="deadline" type="date" value="'+val(o.deadline)+'"></label><label class="full">Official link<input name="applicationUrl" type="url" value="'+val(o.applicationUrl)+'"></label><button type="submit">Save details</button></form></details><details><summary>Add a replacement</summary><form data-form="replacement" class="form-grid">'+
     '<label>New opportunity title<input name="title" maxlength="240" required></label><label>Organization or recipient'+textField('organization',240)+'</label>'+
     '<label>New ask'+textField('ask',4000)+'</label><label>A yes would mean…'+textField('outcome',4000)+'</label>'+
     '<label class="full">Why replace it?<input name="reason" maxlength="4000" required></label><button type="submit">Preserve &amp; add replacement</button></form></details>'+close;
@@ -682,8 +682,16 @@ async function onSubmit(ev){
     return;
   }
   if(!o)return;
+  if(kind==='quick-reflection'){
+    const j={id:newId(),title:valTrim('title'),body:field('body'),visibility:'private',status:'draft',createdAt:now(),updatedAt:now(),opportunityId:o.id};
+    const errors=validate({schemaVersion:1,opportunities:[{...o,history:[]}],journal:[j]});if(errors.length){transient(errors[0]);return;}
+    try{await track(repo.writeJournal(j));state.journal.push(j);clearFormDraft(draftKey(form));form.reset();transient('Private reflection saved.');}catch{transient('Could not save reflection. Your draft is preserved.');}return;
+  }
   let next={...o};
-  if(kind==='criterion'||kind==='criterion-edit'||kind==='qualification'){
+  if(kind==='edit-opportunity'){
+    for(const key of ['title','organization','category','ask','outcome','availability'])next[key]=valTrim(key);
+    optional(next,'deadline',dateValue(field('deadline')));optional(next,'applicationUrl',valTrim('applicationUrl'));
+  }else if(kind==='criterion'||kind==='criterion-edit'||kind==='qualification'){
     const current=o.review?.eligibility??o.eligibility??{kind:'formal',criteria:[]};
     const eligibility={...current,criteria:[...(current.criteria??[])]};
     if(kind==='criterion'){
@@ -728,19 +736,19 @@ async function onSubmit(ev){
     if(!o.submission)return;
     next.submission={...o.submission,achievements:[...(o.submission.achievements??[]),{id:newId(),type:field('type'),label:valTrim('label'),at:now()}]};
   }else if(kind==='replacement'){
-    const t=now(), r={id:newId(),title:valTrim('title'),organization:valTrim('organization')||o.organization,category:o.category,
+    const t=now(), r={id:(demoRow(o)?'demo-':'')+newId(),title:valTrim('title'),organization:valTrim('organization')||o.organization,category:o.category,
       ask:valTrim('ask')||'Define the new ask before pursuing it.',outcome:valTrim('outcome')||'Define the desired outcome.',availability:'unverified',createdAt:t};
     const updated={...o,updatedAt:t,history:[...(o.history??[]),{replacementId:r.id,reason:valTrim('reason'),at:t}]};
     if(updated.preparation?.status==='active')updated.preparation={...stopped(updated.preparation),status:'deferred'};
     const err=[...rowErrors(r),...rowErrors(updated)];
     if(err.length||!valTrim('reason')){transient(err[0]||'Give a reason for replacement.');return;}
-    try{await track(repo.writeOpportunities(updated,r));toUpdate(updated);toUpdate(r);focusRow(r.id);transient('Replacement added. Original and its history were kept.');}
+    try{await track(repo.writeOpportunities(updated,r));toUpdate(updated);toUpdate(r);clearFormDraft(draftKey(form));refreshCard(updated);focusRow(r.id);transient('Replacement added. Original and its history were kept.');}
     catch{transient('The replacement could not be saved.');}
     return;
   }else return;
   await saveOpportunity(next,{refresh:true,clearDraft:draftKey(form),rollbackOnFailure:kind==='submission'});
 }
-app.addEventListener('click',ev=>{if(ev.target.closest('[data-full-page]')){closeOverlay(false);return;}void click(ev);});
+app.addEventListener('click',ev=>{if(ev.target.closest('[data-full-page]')){closeOverlay(false);return;}const card=ev.target.closest('article.discovery-card');if(card&&!ev.target.closest('button,a,input,select,textarea')&&!window.getSelection()?.toString()){focusRow(card.dataset.id);return;}void click(ev);});
 app.addEventListener('submit',ev=>{void onSubmit(ev);});
 let boardTip=null,boardAnchor=null;
 function hideBoardTip(){
@@ -765,16 +773,7 @@ app.addEventListener('focusin',ev=>{const tile=ev.target.closest?.('button.trail
 app.addEventListener('focusout',ev=>{if(boardAnchor&&!boardAnchor.contains(ev.relatedTarget))hideBoardTip();});
 window.addEventListener('scroll',hideBoardTip,{passive:true});
 window.addEventListener('resize',hideBoardTip);
-function loadDetails(d,o){
-  if(!o||d.dataset.loaded)return;
-  d.querySelector('.details').innerHTML=detail(o);d.dataset.loaded='true';
-  restoreFormDraft(d.querySelector('form[data-form="prepare"]'));updateClocks();
-}
-app.addEventListener('toggle',ev=>{
-  const d=ev.target;
-  if(!d.matches?.('details[data-opportunity]')||!d.open||d.dataset.loaded)return;
-  loadDetails(d,byId(d.closest('[data-id]')?.dataset.id));
-},true);
+window.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&boardTip)hideBoardTip();});
 app.addEventListener('change',ev=>{
   const el=ev.target;
   saveFormDraft(el.closest('form[data-form]'));
