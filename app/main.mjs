@@ -201,13 +201,14 @@ function renderRows(){
   const all=visibleRows();
   page=Math.min(Math.max(0,page),Math.max(0,Math.ceil(all.length/pageSize)-1));
   const shown=all.slice(page*pageSize,page*pageSize+pageSize);
-  out.innerHTML=shown.map(card).join('')||'<p class="panel">No matches. Try a different view or add an opportunity.</p>';
+  const slots=new Map(trailheadSlots(state.opportunities).map(x=>[x.opportunity.id,x.slot]));
+  out.innerHTML=shown.map(o=>card(o,slots.get(o.id))).join('')||'<p class="panel">No matches. Try a different view or add an opportunity.</p>';
   pager.innerHTML=all.length?'<button data-action="previous" '+(page===0?'disabled':'')+'>Previous</button><span class="small" role="status">'+(page*pageSize+1)+'–'+(page*pageSize+shown.length)+' of '+all.length+'</span><button data-action="next" '+((page+1)*pageSize>=all.length?'disabled':'')+'>Next</button>':'';
 }
-function card(o){
+function card(o,knownSlot){
   const q=qualification(o,currentConfig().threshold), p=o.preparation??{}, rating=o.review?.interest;
   const scale=['Not for me','Low interest','Curious','Interested','Excited'];
-  const committed=isCommitted(o), slot=committed?trailheadSlots(state.opportunities).find(x=>x.opportunity.id===o.id)?.slot:null;
+  const committed=isCommitted(o), slot=committed?(knownSlot??trailheadSlots(state.opportunities).find(x=>x.opportunity.id===o.id)?.slot):null;
   const rates=scale.map((name,i)=>'<button type="button" data-action="rate-interest" data-value="'+(i+1)+'" aria-label="'+(i+1)+' — '+name+'" aria-pressed="'+(rating===i+1)+'" title="'+name+'">'+(i+1)+'</button>').join('');
   return '<article class="card discovery-card" data-id="'+e(o.id)+'"><header class="opportunity-cover '+tone(o.category)+'">'+
   '<div class="cover-top"><span class="category-label">'+e(o.category)+'</span><button type="button" class="cover-bookmark" data-action="bookmark" aria-pressed="'+Boolean(o.review?.bookmarked)+'">'+(o.review?.bookmarked?'Bookmarked':'Bookmark')+'</button></div>'+
@@ -232,6 +233,9 @@ function draftFor(o){
   try {const s=localStorage.getItem(refreshDraftKey(o.id));if(s!==null)return s;}catch{}
   return o.review?.feedback??'';
 }
+function canRelease(o){
+  return Boolean(o.review?.committedAt&&!o.submission&&!o.history?.length&&!o.preparation?.elapsedSeconds&&!o.preparation?.runningSince&&!['active','simplified','deferred','finished'].includes(o.preparation?.status));
+}
 function detail(o){
   const q=qualification(o,currentConfig().threshold), elig=o.review?.eligibility??o.eligibility, p=o.preparation??{};
   const k=o.review??{}, s=o.submission??null;
@@ -246,13 +250,16 @@ function detail(o){
     (c.sourceUrl?'<p class="small full">'+dynamicLink(c.sourceUrl,'Criterion source')+'</p>':'')+
     '<button type="submit">Save criterion</button></form>').join('');
   const ratingOptions=v=>'<option value="">Not rated</option>'+opts(['1','2','3','4','5'],String(v??''));
-  return '<section class="content-section"><h3>Research and review</h3>'+(factRows?'<dl>'+factRows+'</dl>':'')+
+  const panel=(id,title,note='')=>'<details class="detail-panel" data-panel="'+id+'" name="opportunity-'+e(o.id)+'"><summary><span>'+title+'</span>'+(note?'<small>'+e(note)+'</small>':'')+'</summary><section class="content-section">';
+  const close='</section></details>';
+  return panel('research','Research & fit',o.verifiedAt?'Verified '+o.verifiedAt:'Sources, requirements and fit')+(factRows?'<dl>'+factRows+'</dl>':'')+
     (o.applicationUrl?'<p>'+dynamicLink(o.applicationUrl,'Official application or contact route')+'</p>':'')+
     (sourceRows?'<ul aria-label="Research sources" class="plain">'+sourceRows+'</ul>':'')+
+    close+panel('feedback','Your review','Interest, stretch and feedback')+
     '<div class="form-grid"><label>Interest<select data-review="interest">'+ratingOptions(k.interest)+'</select></label><label>Personal stretch<select data-review="stretch">'+ratingOptions(k.stretch)+'</select></label>'+
     '<label class="full">Your feedback<textarea data-feedback maxlength="12000">'+e(draftFor(o))+'</textarea></label></div>'+
     '<p class="small" data-save-status>'+((draftFor(o)!==(k.feedback??''))?'Local draft recovered. Type or press Save feedback.':'Feedback saves on this card only.')+'</p><button data-action="save-feedback">Save feedback</button>'+
-    '</section><section class="content-section"><h3>Qualification assessment</h3><p><strong>'+e(assessment[q.status])+'</strong> · '+e(q.reason)+(q.percent!==null?' ('+Math.floor(q.percent)+'%)':'')+'</p>'+
+    close+panel('qualification','Qualification',assessment[q.status])+'<p><strong>'+e(assessment[q.status])+'</strong> · '+e(q.reason)+(q.percent!==null?' ('+Math.floor(q.percent)+'%)':'')+'</p>'+
     '<p class="small">A missing mandatory criterion cannot be waived with an overall score. This evaluates recorded evidence, not a prediction of acceptance.</p>'+
     (criterionRows?'<div>'+criterionRows+'</div>':'')+
     '<details><summary>Add a criterion or discretionary rationale</summary>'+
@@ -261,35 +268,35 @@ function detail(o){
     '<label class="check"><input type="checkbox" name="required"> Mandatory</label><label>Evidence<input name="evidence" maxlength="2000"></label>'+
     '<label>Source URL<input name="sourceUrl" type="url"></label><button type="submit">Add formal criterion</button></form>'+
     '<form data-form="qualification" class="form-grid"><label>Assessment kind<select name="kind">'+opts(['formal','discretionary'],elig?.kind??'formal')+'</select></label>'+
-    '<label>Evidence or exception basis<input name="reason" maxlength="4000" value="'+val(elig?.kind==='discretionary'?elig.plausibility:elig?.exceptionReason)+'"></label><button type="submit">Save assessment basis</button></form></details></section>'+
-    '<section class="content-section"><h3>Preparation timebox</h3><p class="small">Decide what’s enough before you start. Saving preparation does not record a submission.</p>'+
-    '<form data-form="prepare" class="form-grid"><label>Effort<select name="effort">'+opts(['micro','small','medium','large','special'],p.effort??'small')+'</select></label>'+
+    '<label>Evidence or exception basis<input name="reason" maxlength="4000" value="'+val(elig?.kind==='discretionary'?elig.plausibility:elig?.exceptionReason)+'"></label><button type="submit">Save assessment basis</button></form></details>'+close+
+    panel('preparation','Make the ask',(duration(o)?duration(o)+' min':'Set a timebox')+' · '+pretty(p.status??'inactive'))+'<p class="small">Decide what’s enough before you start. Saving preparation does not record a submission.</p>'+
+    '<details data-subpanel="prepare-edit"><summary>Adjust preparation plan</summary><form data-form="prepare" class="form-grid"><label>Effort<select name="effort">'+opts(['micro','small','medium','large','special'],p.effort??'small')+'</select></label>'+
     '<label>Explicit budget (minutes)<input name="budgetMinutes" type="number" min="1" max="10080" value="'+val(p.budgetMinutes)+'" placeholder="Use default"></label>'+
     '<label>Personal cutoff<input name="personalCutoff" type="date" value="'+val(p.personalCutoff)+'"></label>'+
     '<label>Already invested (whole minutes)<input name="invested" type="number" min="0" max="525600" value="'+Math.floor((p.elapsedSeconds??0)/60)+'" '+(p.runningSince?' readonly':'')+'></label>'+
     '<label class="full">Minimum viable ask<textarea name="minimum" maxlength="4000">'+e(p.minimum||'')+'</textarea></label>'+
     '<label class="full">Small preparation steps (one per line)<textarea name="steps" maxlength="15000">'+e((p.steps??[]).join('\n'))+'</textarea></label>'+
     '<label class="full">Definition of done<textarea name="doneDefinition" maxlength="4000">'+e(p.doneDefinition||'')+'</textarea></label>'+
-    '<label class="full">Draft and preparation notes<textarea name="notes" maxlength="12000">'+e(p.notes||'')+'</textarea></label><button type="submit">Save preparation</button></form>'+
+    '<label class="full">Draft and preparation notes<textarea name="notes" maxlength="12000">'+e(p.notes||'')+'</textarea></label><button type="submit">Save preparation</button></form></details>'+
     '<p class="small">Status: '+e(pretty(p.status??'inactive'))+'. <span data-clock>Time invested: '+formatTime(elapsed(p))+'</span></p><p class="alert" data-expiry hidden>Budget reached. Pause and decide: record an ask you made, simplify, defer, or explicitly extend. The budget never extends itself.</p>'+
     '<div class="actions">'+
     (!s&&p.status!=='active'?'<button class="primary" data-action="start-prep">Start preparation</button>':'')+
     (p.status==='active'?'<button data-action="timer">'+(p.runningSince?'Pause timer':'Start timer')+'</button><button data-action="simplify">Simplify</button><button data-action="defer">Defer</button>':'')+
     '</div>'+(p.status==='active'?'<details><summary>Extend timebox deliberately</summary><form data-form="extend" class="form-grid"><label>New total (minutes)<input name="minutes" type="number" min="1" max="10080" required></label><label>Reason for extension<input name="reason" maxlength="4000" required></label><button type="submit">Confirm revised budget</button></form></details>':'')+
     ((p.extensions??[]).length?'<ul class="small plain">'+p.extensions.map(x=>'<li>'+x.fromMinutes+' → '+x.toMinutes+' min · '+e(x.reason)+'</li>').join('')+'</ul>':'')+
-    '</section><section class="content-section"><h3>Submission &amp; outcomes</h3>'+
+    close+panel('outcome','Submission & outcomes',s?pretty(s.outcome):'Not sent yet')+
     (s?'<p class="small">Ask made on '+e(s.submittedAt.slice(0,10))+' · '+e(pretty(s.outcome))+'</p>'+
       '<form data-form="outcome" class="form-grid"><label>Observed outcome<select name="outcome">'+opts(results,s.outcome)+'</select></label><label>Outcome notes<input name="note" maxlength="12000" value="'+val(s.note)+'"></label><button type="submit">Record outcome</button></form>'+
       '<form data-form="achievement" class="form-grid"><label>Other achievement<select name="type">'+opts(milestones,'shortlisted')+'</select></label><label>What happened?<input name="label" maxlength="240" required></label><button type="submit">Add achievement</button></form>'+
       ((s.achievements??[]).length?'<ul class="plain">'+s.achievements.map(a=>'<li>'+e(pretty(a.type))+': '+e(a.label)+'</li>').join('')+'</ul>':'')
       :'<form data-form="submission"><p class="small">This is a private record, not a send button.</p><label class="check"><input type="checkbox" name="confirmed" value="yes" required> I have already made the ask outside FAIL.</label><button type="submit">Record submission</button></form>')+
-    '<div class="actions"><button data-action="new-journal">Write a reflection</button></div></section>'+
-    '<section class="content-section"><h3>Replacement history</h3>'+
+    '<div class="actions"><button data-action="new-journal">Write a reflection</button></div>'+close+
+    panel('history','History & changes',o.history?.length?'Replacement recorded':'Keep your options open')+(canRelease(o)?'<p class="small">Not ready to commit? Release this unused square without deleting your review.</p><button data-action="release-commitment">Release unused slot</button>':'')+
     (o.history?.length?'<ul class="plain">'+o.history.map(h=>'<li>'+e(byId(h.replacementId)?.title||h.replacementId)+' · '+e(h.at.slice(0,10))+' · '+e(h.reason)+'</li>').join('')+'</ul>':'<p class="small">No replacements. Replacing never deletes a previous attempt, review or reflection.</p>')+
     '<details><summary>Add a replacement</summary><form data-form="replacement" class="form-grid">'+
     '<label>New opportunity title<input name="title" maxlength="240" required></label><label>Organization or recipient'+textField('organization',240)+'</label>'+
     '<label>New ask'+textField('ask',4000)+'</label><label>A yes would mean…'+textField('outcome',4000)+'</label>'+
-    '<label class="full">Why replace it?<input name="reason" maxlength="4000" required></label><button type="submit">Preserve &amp; add replacement</button></form></details></section>';
+    '<label class="full">Why replace it?<input name="reason" maxlength="4000" required></label><button type="submit">Preserve &amp; add replacement</button></form></details>'+close;
 }
 function renderJournal(){
   const rows=[...state.journal].sort((a,b)=>(b.updatedAt??b.createdAt).localeCompare(a.updatedAt??a.createdAt));
@@ -371,16 +378,21 @@ function refreshCard(o){
   if(!old)return;
   const wasOpen=Boolean(old.querySelector('details[data-opportunity]')?.open), f=document.activeElement;
   const localFocus=old.contains(f);
+  const openPanel=old.querySelector('[data-panel][open]')?.dataset.panel;
+  const openSubpanel=old.querySelector('[data-subpanel][open]')?.dataset.subpanel;
   const marker=localFocus?f.dataset.action||f.name||f.dataset.review||'':'';
   const fragment=document.createElement('template');fragment.innerHTML=card(o);
   const next=fragment.content.firstElementChild;
   old.replaceWith(next);
   if(wasOpen){
-    const d=next.querySelector('details[data-opportunity]');d.open=true;d.querySelector('.details').innerHTML=detail(o);d.dataset.loaded='true';restoreFormDraft(d.querySelector('form[data-form="prepare"]'));
+    const d=next.querySelector('details[data-opportunity]');d.open=true;d.querySelector('.details').innerHTML=detail(o);d.dataset.loaded='true';
+    if(openPanel){const p=d.querySelector('[data-panel="'+CSS.escape(openPanel)+'"]');if(p)p.open=true;}
+    if(openSubpanel){const p=d.querySelector('[data-subpanel="'+CSS.escape(openSubpanel)+'"]');if(p)p.open=true;}
+    restoreFormDraft(d.querySelector('form[data-form="prepare"]'));
   }
   if(localFocus){
     const x=marker?next.querySelector('[data-action="'+CSS.escape(marker)+'"],[name="'+CSS.escape(marker)+'"],[data-review="'+CSS.escape(marker)+'"]'):null;
-    (x??next.querySelector('summary'))?.focus({preventScroll:true});
+    (x??next.querySelector('[data-panel][open]>summary')??next.querySelector('summary'))?.focus({preventScroll:true});
   }
   updateClocks();
 }
@@ -517,7 +529,7 @@ async function click(ev){
     return;
   }
   if(action==='release-commitment'){
-    if(!o.review?.committedAt||o.submission||o.history?.length||o.preparation?.elapsedSeconds||o.preparation?.runningSince||['active','simplified','deferred','finished'].includes(o.preparation?.status))return;
+    if(!canRelease(o))return;
     const review={...o.review,updatedAt:now()};delete review.committedAt;delete review.challengeSlot;
     if(await saveOpportunity({...o,review},{refresh:true}))transient('Unused commitment released. Your review is preserved.');
     return;
