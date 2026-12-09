@@ -11,7 +11,13 @@ const pageSize=5;
 const empty={schemaVersion:1,profile:{},config:{},opportunities:[],journal:[]};
 let state=structuredClone(empty), repo, validate, current='dashboard', page=0, proposedImport=null, journalEditing='', storeFailure='', busy=false;
 const defaultFilters=()=>({query:'',bucket:'actionable',category:'',availability:'',sort:'review',interest:'',effort:'',eligibility:''});
-let filters=defaultFilters(), trailPage=0;
+let filters=defaultFilters(), trailPage=0, overlayId='', overlayTab='research', fullId='', toolDialog='', trailMode='', returnFocus=null;
+const demoRow=o=>o.id.startsWith('demo-');
+const peerRows=o=>state.opportunities.filter(x=>demoRow(x)===demoRow(o));
+const realRows=()=>state.opportunities.filter(o=>!demoRow(o));
+const glyphs={bookmark:'<path d="M6 3h12v18l-6-4-6 4z"/>',shortlist:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/>',plus:'<path d="M12 5v14M5 12h14"/>',filter:'<path d="M3 6h18M6 12h12M10 18h4"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',check:'<path d="m5 12 4 4 10-10"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>'};
+const ico=name=>'<svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(glyphs[name]||'')+'</svg>';
+function iconButton(action,label,icon,pressed){return '<button type="button" class="icon-button" data-action="'+action+'" aria-label="'+e(label)+'" title="'+e(label)+'"'+(pressed===undefined?'':' aria-pressed="'+Boolean(pressed)+'"')+'>'+ico(icon)+'</button>';}
 const drafts=new Map(), formDrafts=new Map(), saveIds=new Map(), pending=new Set();
 
 const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -85,7 +91,7 @@ function resetOverlayDrafts(){
   drafts.clear();formDrafts.clear();
   try{for(const key of Object.keys(localStorage))if(key.startsWith('fail.feedback.draft.')||key.startsWith('fail.form.draft.'))localStorage.removeItem(key);}catch{}
 }
-const statusArea=o=>document.querySelector('[data-id="'+CSS.escape(o.id)+'"] [data-save-status]');
+const statusArea=o=>document.querySelector('.opportunity-workspace[data-id="'+CSS.escape(o.id)+'"] [data-save-status]');
 const dynamicLink=(u,label)=>safeUrl(u)?'<a href="'+e(safeUrl(u))+'" target="_blank" rel="noopener noreferrer">'+e(label)+' <span aria-label="(opens another site)">↗</span></a>':'';
 const dateLocal=()=>new Intl.DateTimeFormat('sv-SE').format(new Date());
 function ui(message){live.textContent=''; requestAnimationFrame(()=>{live.textContent=message;});}
@@ -104,7 +110,7 @@ function route(tab){
 }
 function routeRead(){
   const hash=location.hash.slice(1);
-  if(tabs.includes(hash)) current=hash;
+  if(hash.startsWith('opportunity/')){fullId=hash.slice(12);current='opportunity';}else if(tabs.includes(hash)){current=hash;fullId='';}
 }
 function render(){
   routeRead();
@@ -115,48 +121,54 @@ function render(){
   }
   app.innerHTML=(storeFailure?'<div class="alert" role="alert">'+e(storeFailure)+'</div>':'')+
   '<p id="screen-status" class="small" aria-live="polite"></p>'+
-  ({dashboard:renderDashboard,atlas:renderAtlas,journal:renderJournal,settings:renderSettings}[current]());
+  ({dashboard:renderDashboard,atlas:renderAtlas,journal:renderJournal,settings:renderSettings,opportunity:renderStandalone}[current]());
   if(current==='atlas') renderRows();
   if(current==='journal')restoreFormDraft(document.querySelector('form[data-form="journal"]'));
+  if(current==='opportunity')activateWorkspace(app.querySelector('.opportunity-workspace'));
+  if(overlayId||toolDialog)showOverlay();
   updateClocks();
 }
-const trailLabels={committed:'Committed',preparing:'Preparing',pending:'Sent · awaiting response',accepted:'Accepted',rejected:'Rejected',unanswered:'Unanswered',withdrawn:'Withdrawn',replaced:'Replaced',deferred:'Deferred'};
+const trailLabels={committed:'Planned',preparing:'Preparing',pending:'Sent',accepted:'Accepted',rejected:'Rejected',unanswered:'Unanswered',withdrawn:'Withdrawn',replaced:'Replaced',deferred:'Deferred'};
 const trailMarks={committed:'',preparing:'…',pending:'→',accepted:'✓',rejected:'×',unanswered:'?',withdrawn:'–',replaced:'↺',deferred:'Ⅱ'};
-function renderTrail(c,d){
-  const slots=trailheadSlots(state.opportunities), bySlot=new Map(slots.map(x=>[x.slot,x.opportunity]));
-  const total=Math.max(c.rejectionTarget,slots.at(-1)?.slot??0);
-  const pages=Math.max(1,Math.ceil(total/100));
+function trailRows(){
+  const real=realRows(),demo=state.opportunities.filter(demoRow);
+  const mode=trailMode||(real.length?'real':demo.length?'demo':'real');
+  return {mode,rows:mode==='demo'?demo:real,hasDemo:demo.length>0};
+}
+function renderTrail(c){
+  const {mode,rows,hasDemo}=trailRows(),d=dashboard(rows,c),slots=trailheadSlots(rows),bySlot=new Map(slots.map(x=>[x.slot,x.opportunity]));
+  const total=Math.max(c.rejectionTarget,slots.at(-1)?.slot??0),pages=Math.max(1,Math.ceil(total/100));
   trailPage=Math.min(Math.max(0,trailPage),pages-1);
   const start=trailPage*100+1,end=Math.min(total,start+99);
   const tiles=Array.from({length:end-start+1},(_,i)=>{
     const slot=start+i,o=bySlot.get(slot);
     if(!o)return '<span class="trail-slot empty" aria-hidden="true"><span>'+slot+'</span></span>';
-    const status=trailheadStatus(o),label='Challenge '+slot+': '+o.title+' · '+o.category+' · '+trailLabels[status];
-    return '<button type="button" class="trail-slot '+tone(o.category)+' status-'+status+'" data-action="open-row" data-target="'+e(o.id)+'" data-panel-target="'+(status==='replaced'?'history':o.submission?'outcome':'preparation')+'" title="'+e(label)+'" aria-label="'+e(label)+'"><span class="slot-number">'+slot+'</span><span class="slot-mark" aria-hidden="true">'+e(trailMarks[status])+'</span></button>';
+    const status=trailheadStatus(o),label='Challenge '+slot+': '+o.title+' · '+trailLabels[status];
+    return '<button type="button" class="trail-slot status-'+status+'" data-action="open-row" data-target="'+e(o.id)+'" aria-label="'+e(label)+'"><span class="slot-number">'+slot+'</span><span class="slot-mark" aria-hidden="true">'+e(trailMarks[status])+'</span></button>';
   }).join('');
-  const legend=Object.entries(trailMarks).filter(([k])=>k!=='committed').map(([k,v])=>'<span><b aria-hidden="true">'+e(v)+'</b> '+e(trailLabels[k])+'</span>').join('');
-  const categories=[...new Set(slots.map(x=>x.opportunity.category))].map(cat=>'<span><i class="'+tone(cat)+'" aria-hidden="true"></i>'+e(cat)+'</span>').join('');
-  return '<section class="trail-board"><div class="trail-heading"><div><p class="eyebrow">The possibilities you chose</p><h2>Your Trailhead</h2><p class="muted">Every square is a challenge. Make it yours by committing to an ask.</p></div><div class="trail-count"><strong>'+d.committed+'</strong><span>committed</span></div></div>'+
-  '<div class="trail-grid" role="group" aria-label="Challenge slots '+start+' through '+end+', '+d.committed+' committed overall">'+tiles+'</div>'+
-  (pages>1?'<div class="pagination"><button data-action="trail-previous" '+(trailPage===0?'disabled':'')+'>Previous 100</button><span>'+start+'–'+end+' of '+total+'</span><button data-action="trail-next" '+(trailPage+1===pages?'disabled':'')+'>Next 100</button></div>':'')+
-  '<div class="trail-key"><span><i class="empty-key" aria-hidden="true"></i> Not committed</span><span><i class="committed-key" aria-hidden="true"></i> Committed</span>'+legend+'</div>'+
-  (categories?'<div class="trail-key category-key" aria-label="Category colors">'+categories+'</div>':'')+
-  '<p class="trail-note">'+d.rejected+' of '+c.rejectionTarget+' explicit rejections · '+d.accepted+' yeses · '+d.attempts+' asks sent. A yes is a win, not a setback.</p></section>';
+  const legend='<span><i class="empty-key"></i> Not planned</span>'+Object.entries(trailLabels).map(([k,v])=>'<span><i class="status-'+k+'">'+e(trailMarks[k])+'</i>'+e(v)+'</span>').join('');
+  return '<section class="trail-board"><div class="trail-heading"><div><h2>My asks</h2><p class="muted">Every ask is a step outside your comfort zone.</p></div><div class="trail-count"><strong>'+d.attempts+' / '+c.rejectionTarget+'</strong><span>asks sent</span></div></div>'+
+  (hasDemo?'<div class="board-switch"><button data-action="board-mode" data-value="real" aria-pressed="'+(mode==='real')+'">My challenge</button><button data-action="board-mode" data-value="demo" aria-pressed="'+(mode==='demo')+'">Demo only</button></div>':'')+
+  (mode==='demo'?'<p class="small muted">Synthetic examples · separate from your real progress.</p>':'')+
+  '<div class="trail-grid" role="group" aria-label="Challenge slots '+start+' through '+end+'">'+tiles+'</div>'+
+  (pages>1?'<div class="pagination"><button data-action="trail-previous" '+(trailPage===0?'disabled':'')+'>Previous</button><span>'+start+'–'+end+' of '+total+'</span><button data-action="trail-next" '+(trailPage+1===pages?'disabled':'')+'>Next</button></div>':'')+
+  '<div class="trail-key">'+legend+'</div>'+
+  '<p class="trail-note">'+d.committed+' planned · '+d.attempts+' sent · '+d.accepted+' accepted · '+d.rejected+' rejected · '+d.pending+' awaiting response</p></section>';
 }
 function renderDashboard(){
-  const c=currentConfig(), d=dashboard(state.opportunities,c);
-  const queued=trailheadSlots(state.opportunities).map(x=>x.opportunity).filter(o=>trailheadStatus(o)==='committed');
+  const c=currentConfig(), rows=trailRows().rows, d=dashboard(rows,c);
+  const queued=trailheadSlots(rows).map(x=>x.opportunity).filter(o=>trailheadStatus(o)==='committed');
   const active=[...d.active].sort((a,b)=>(a.preparation.personalCutoff||'9999').localeCompare(b.preparation.personalCutoff||'9999'));
-  const upcoming=[...state.opportunities].filter(o=>!o.submission&&(o.preparation?.personalCutoff||'')>=dateLocal()).sort((a,b)=>a.preparation.personalCutoff.localeCompare(b.preparation.personalCutoff)).slice(0,3);
+  const upcoming=[...rows].filter(o=>!o.submission&&(o.preparation?.personalCutoff||'')>=dateLocal()).sort((a,b)=>a.preparation.personalCutoff.localeCompare(b.preparation.personalCutoff)).slice(0,3);
   const metric=(n,t)=>'<div class="metric"><strong>'+n+'</strong><span>'+t+'</span></div>';
   return '<div class="hero"><section class="panel warm"><div class="hero-copy">'+heading('Your adventure',c.title,'A little less afraid of asking. A little more open to possibility.')+'</div>'+
     '<div class="actions"><button class="primary" data-action="to-atlas">Find an ask</button><button data-action="surprise">Surprise me</button></div></section>'+
     '</div>'+renderTrail(c,d)+
-    '<section class="panel"><h2>What you tried</h2><div class="metric-grid">'+metric(d.attempts,'Attempts')+metric(d.accepted,'Yeses')+metric(d.pending,'Pending')+metric(d.unanswered,'Unanswered')+metric(d.withdrawn,'Withdrawn')+metric(d.achievements.length,'Other wins')+metric(d.actionable,'Ready to explore')+metric(formatTime(d.invested),'Time invested')+'</div>'+
+    '<section class="panel"><h2>What you tried</h2><div class="metric-grid">'+metric(d.attempts,'Asks sent')+metric(d.accepted,'Accepted')+metric(d.rejected,'Rejected')+metric(d.pending,'Awaiting response')+'</div>'+
     (d.achievements.length?'<ul class="plain">'+d.achievements.slice(-5).reverse().map(a=>'<li>'+e(pretty(a.type))+': '+e(a.label)+'</li>').join('')+'</ul>':'')+'</section>'+
     '<div class="grid"><section class="panel"><h2>Next small steps</h2><p class="muted small">Your weekly rhythm: '+c.weeklyCadence+' '+(c.weeklyCadence===1?'ask':'asks')+'.</p>'+
     (active.length?'<h3>In preparation</h3><ul class="plain">'+active.slice(0,5).map(o=>'<li><button class="subtle" data-action="open-row" data-target="'+e(o.id)+'" data-panel-target="preparation">'+e(o.title)+'</button><p class="small">'+e(o.firstAction||o.preparation?.minimum||'Decide the smallest viable ask.')+'</p></li>').join('')+'</ul>':'<p>No active preparation. Your time is still yours.</p>')+
-    (queued.length?'<h3>Committed, ready when you are</h3><ul class="plain">'+queued.slice(0,3).map(o=>'<li><button class="subtle" data-action="open-row" data-target="'+e(o.id)+'" data-panel-target="preparation">'+e(o.title)+'</button><p class="small">'+e(o.firstAction||o.preparation?.minimum||'Choose a small first step.')+'</p></li>').join('')+'</ul>':'')+
+    (queued.length?'<h3>Planned, ready when you are</h3><ul class="plain">'+queued.slice(0,3).map(o=>'<li><button class="subtle" data-action="open-row" data-target="'+e(o.id)+'" data-panel-target="preparation">'+e(o.title)+'</button><p class="small">'+e(o.firstAction||o.preparation?.minimum||'Choose a small first step.')+'</p></li>').join('')+'</ul>':'')+
     (upcoming.length?'<h3>Personal cutoffs</h3><ul>'+upcoming.map(o=>'<li>'+e(o.title)+' · '+date(o.preparation.personalCutoff)+'</li>').join('')+'</ul>':'')+'</section>'+
     '<section class="panel"><h2>Recent reflections</h2>'+
     (state.journal.length?'<ul class="plain">'+[...state.journal].sort((a,b)=>(b.updatedAt||b.createdAt).localeCompare(a.updatedAt||a.createdAt)).slice(0,3).map(j=>'<li><button class="subtle" data-action="open-journal" data-target="'+e(j.id)+'">'+e(j.title)+'</button></li>').join('')+'</ul>':'<p>Capture what you learned whenever you want. Entries stay private.</p>')+
@@ -329,7 +341,7 @@ function renderSettings(){
     '<label>Display name (optional)<input name="displayName" maxlength="120" value="'+val(p.displayName)+'"></label>'+
     '<label>Interests (one per line)<textarea name="interests" maxlength="7000">'+e((p.interests??[]).join('\n'))+'</textarea></label>'+
     '<label>Custom categories (one per line)<textarea name="categories" maxlength="12000">'+e(c.categories.join('\n'))+'</textarea></label>'+
-    numeric('rejectionTarget','Rejection goal',1,1000)+numeric('threshold','Minimum applicable match (%)',1,100)+numeric('activeLimit','Active ask limit',1,30)+
+    numeric('rejectionTarget','Ask goal',1,1000)+numeric('threshold','Minimum applicable match (%)',1,100)+numeric('activeLimit','Active ask limit',1,30)+
     numeric('specialLimit','Special project limit',0,10)+numeric('weeklyCadence','Weekly ask cadence',1,30)+
     '<label>Theme<select name="theme">'+opts(['system','light','dark'],c.theme)+'</select></label>'+budgetFields+'<button type="submit" class="primary">Save settings</button></form></section>'+
     '<section class="panel"><h2>Private backup and import</h2><p>JSON includes your review, preparation and journal. Research CSV excludes private review and journal content. Both stay in files you choose to manage.</p>'+
@@ -538,7 +550,7 @@ async function click(ev){
   }
   if(action==='commit'){
     if(isCommitted(o)||!usable(o))return;
-    const review=commitmentReview(o,state.opportunities);
+    const review=commitmentReview(o,peerRows(o));
     if(await saveOpportunity({...o,review},{refresh:true,rollbackOnFailure:true}))transient('Challenge #'+review.challengeSlot+' is yours. No preparation has started.');
     return;
   }
@@ -559,9 +571,9 @@ async function click(ev){
   const p=o.preparation??{}, budget=duration(o);
   if(action==='start-prep'){
     if(!usable(o)){transient('This opportunity needs verified availability and eligibility before starting preparation.');return;}
-    if(!canStart(o,state.opportunities,state.config)){transient('The active ask limit is reached, or a special project needs an explicit budget.');return;}
+    if(!canStart(o,peerRows(o),state.config)){transient('The active ask limit is reached, or a special project needs an explicit budget.');return;}
     if(!budget){transient('Save an explicit budget before starting a special project.');return;}
-    await saveOpportunity({...o,review:commitmentReview(o,state.opportunities),preparation:{...p,effort:p.effort??'small',budgetMinutes:budget,status:'active'}},{refresh:true,rollbackOnFailure:true});return;
+    await saveOpportunity({...o,review:commitmentReview(o,peerRows(o)),preparation:{...p,effort:p.effort??'small',budgetMinutes:budget,status:'active'}},{refresh:true,rollbackOnFailure:true});return;
   }
   if(action==='timer'){
     if(p.status!=='active')return;
@@ -659,7 +671,7 @@ async function onSubmit(ev){
     next.preparation={...p,budgetMinutes:minutes,extensions:[...(p.extensions??[]),{at:now(),fromMinutes:budget,toMinutes:minutes,reason:valTrim('reason')}]};
   }else if(kind==='submission'){
     if(o.submission||field('confirmed')!=='yes')return;
-    next.review=commitmentReview(o,state.opportunities);
+    next.review=commitmentReview(o,peerRows(o));
     next.submission={submittedAt:now(),outcome:'pending',achievements:[]};
     next.preparation={...stopped(o.preparation),status:'finished'};
   }else if(kind==='outcome'){
