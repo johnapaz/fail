@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
-import {createValidator,qualification,isActionable,filterRows,elapsed,stopped,canStart,dashboard,mergeImport,safeUrl} from '../app/domain.mjs';
-import {sampleRows} from '../app/fixtures.mjs';
+import {createValidator,qualification,isActionable,filterRows,elapsed,stopped,canStart,dashboard,isCommitted,trailheadSlots,commitmentReview,trailheadStatus,mergeImport,safeUrl} from '../app/domain.mjs';
+import {sampleRows,seedDemoProgress} from '../app/fixtures.mjs';
 import {fromCsv,toCsv} from '../app/csv.mjs';
 const schema=JSON.parse(await readFile(new URL('../contracts/opportunity-atlas.v1.schema.json',import.meta.url)));
 const validate=createValidator(schema);
@@ -113,4 +113,66 @@ test('CSV quotes linebreaks, guards spreadsheet formulae, excludes owner activit
   assert.deepEqual(validate(v),[]);
   assert.throws(()=>fromCsv('id,ask\r\nx,"unterminated'),/Unclosed/);
   assert.throws(()=>fromCsv('id,id\r\nx,y\r\n'),/repeated/);
+});
+
+test('commitment tiles are independent of shortlists, ratings, and rejection counts',()=>{
+  const a={...base,id:'a',review:{interest:5,disposition:'shortlisted'}};
+  const b={...base,id:'b'};
+  assert.equal(isCommitted(a),false);
+  assert.deepEqual(trailheadSlots([a,b]),[]);
+  const one={...a,review:commitmentReview(a,[a,b],stamp)};
+  const two={...b,review:commitmentReview(b,[b,one],stamp)};
+  assert.deepEqual(trailheadSlots([two,one]).map(x=>[x.slot,x.opportunity.id]),[[1,'a'],[2,'b']]);
+  assert.equal(one.review.interest,5);
+  assert.equal(dashboard([one,two],{}).committed,2);
+  assert.equal(dashboard([one,two],{}).rejected,0);
+  assert.deepEqual(validate(snapshot([one,two])),[]);
+  const rejected={...one,submission:{submittedAt:stamp,outcome:'rejected'}};
+  assert.equal(trailheadStatus(rejected),'rejected');
+  assert.equal(trailheadSlots([two,rejected])[0].slot,1);
+  assert.equal(dashboard([two,rejected],{}).rejected,1);
+  const accepted={...two,submission:{submittedAt:stamp,outcome:'accepted'}};
+  assert.equal(dashboard([accepted,rejected],{}).rejected,1);
+  assert.equal(trailheadStatus(accepted),'accepted');
+  const replaced={...one,history:[{replacementId:two.id,at:stamp,reason:'A better fit'}]};
+  assert.equal(trailheadStatus(replaced),'replaced');
+  assert.equal(trailheadSlots([two,replaced])[0].opportunity.id,'a');
+});
+test('slots survive sorting and imports; old attempts occupy a tile and collisions are resolved deterministically',()=>{
+  const a={...base,id:'a',review:{committedAt:stamp,challengeSlot:4}};
+  const b={...base,id:'b',review:{committedAt:stamp,challengeSlot:4}};
+  const old={...base,id:'old',submission:{submittedAt:stamp,outcome:'unanswered'}};
+  assert.deepEqual(trailheadSlots([b,old,a]).map(x=>[x.slot,x.opportunity.id]),[[1,'b'],[2,'old'],[4,'a']]);
+  assert.equal(trailheadStatus(old),'unanswered');
+  const c={...base,id:'c'};
+  const review=commitmentReview(c,[a,b,old],stamp);
+  assert.equal(review.challengeSlot,3);
+  const merged=mergeImport(snapshot([a]),snapshot([{...a,title:'Updated research',review:{interest:2}}]));
+  assert.equal(merged.opportunities[0].review.challengeSlot,4);
+  assert.deepEqual(validate({...snapshot([a]),config:{view:'cards',cardSize:'small'}}),[]);
+});
+test('interest, effort, eligibility and committed filters combine without counting bookmarks as commitments',()=>{
+  const a={...base,id:'a',review:{interest:5,committedAt:stamp,challengeSlot:1},preparation:{effort:'small'}};
+  const b={...base,id:'b',review:{bookmarked:true},preparation:{effort:'micro'}};
+  assert.deepEqual(filterRows([a,b],{bucket:'committed',interest:'5',effort:'small'}).map(o=>o.id),['a']);
+  assert.deepEqual(filterRows([a,b],{bucket:'all',interest:'unrated',effort:'micro'}).map(o=>o.id),['b']);
+  assert.equal(filterRows([a,b],{bucket:'all',eligibility:'qualified'}).length,2);
+});
+
+test('demo progress illustrates all states without overwriting an existing demo attempt',()=>{
+  const rows=seedDemoProgress(sampleRows(22));
+  assert.deepEqual(validate(snapshot(rows)),[]);
+  assert.equal(trailheadSlots(rows).length,9);
+  assert.equal(dashboard(rows,{}).attempts,5);
+  assert.equal(dashboard(rows,{}).accepted,1);
+  assert.equal(dashboard(rows,{}).rejected,1);
+  assert.equal(new Set(trailheadSlots(rows).map(x=>trailheadStatus(x.opportunity))).size,9);
+  assert.deepEqual(seedDemoProgress(rows),rows);
+  assert.equal(sampleRows(22).some(isCommitted),false);
+});
+test('carousel and independent grid size are optional compatible configuration',()=>{
+  for(const view of ['cards','list','carousel'])for(const gridColumns of [0,2,3,4,5]){
+    assert.deepEqual(validate({...snapshot([]),config:{view,gridColumns,cardSize:'small'}}),[]);
+  }
+  assert.notEqual(validate({...snapshot([]),config:{gridColumns:99}}).length,0);
 });

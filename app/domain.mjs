@@ -3,7 +3,7 @@ export const results = ['pending','rejected','accepted','unanswered','withdrawn'
 export const milestones = ['shortlisted','finalist','invitation','connection','creative_work','lesson','other'];
 export const defaults = Object.freeze({
   title:'A hundred brave asks', rejectionTarget:100, threshold:80, categories:[],
-  activeLimit:3, specialLimit:1, weeklyCadence:1, budgets:{micro:15,small:30,medium:120,large:360}, theme:'system', view:'cards'
+  activeLimit:3, specialLimit:1, weeklyCadence:1, budgets:{micro:15,small:30,medium:120,large:360}, theme:'system', view:'cards', cardSize:'medium', gridColumns:0
 });
 export const newId = () => globalThis.crypto.randomUUID();
 export const now = () => new Date().toISOString();
@@ -131,10 +131,47 @@ export function canStart(o,opps,config){
   const count=opps.filter(x=>x.preparation?.status==='active' && (x.preparation?.effort==='special')===special).length;
   return count < (special?c.specialLimit:c.activeLimit);
 }
+// Trailhead slots are participant-owned, not research-owned. Explicit slots
+// stay stable across review, outcomes, filtering and ordinary research imports.
+export function isCommitted(o){
+  return Boolean(o.review?.committedAt || o.review?.challengeSlot || o.submission ||
+    ['active','simplified','deferred','finished'].includes(o.preparation?.status) ||
+    o.preparation?.elapsedSeconds || o.preparation?.runningSince);
+}
+const commitmentDate=o=>o.review?.committedAt||o.submission?.submittedAt||o.createdAt||'';
+export function trailheadSlots(opps){
+  const rows=opps.filter(isCommitted).sort((a,b)=>commitmentDate(a).localeCompare(commitmentDate(b))||a.id.localeCompare(b.id));
+  const assigned=new Map(), overflow=[];
+  for(const o of rows){
+    const slot=o.review?.challengeSlot;
+    if(Number.isInteger(slot)&&slot>0&&slot<=10000&&!assigned.has(slot))assigned.set(slot,o);
+    else overflow.push(o);
+  }
+  let next=1;
+  for(const o of overflow){
+    while(assigned.has(next))next++;
+    assigned.set(next++,o);
+  }
+  return [...assigned].sort((a,b)=>a[0]-b[0]).map(([slot,opportunity])=>({slot,opportunity}));
+}
+export function commitmentReview(o,opps,at=now()){
+  const slots=trailheadSlots(opps), existing=slots.find(x=>x.opportunity.id===o.id);
+  const occupied=new Set(slots.map(x=>x.slot));
+  let slot=existing?.slot??1;
+  if(!existing)while(occupied.has(slot))slot++;
+  return {...o.review,committedAt:o.review?.committedAt||(existing?commitmentDate(o):'')||at,challengeSlot:slot,updatedAt:at};
+}
+export function trailheadStatus(o){
+  if(o.submission)return o.submission.outcome;
+  if(o.history?.length)return 'replaced';
+  if(o.preparation?.status==='active')return 'preparing';
+  if(o.preparation?.status==='deferred'||o.preparation?.status==='simplified')return 'deferred';
+  return 'committed';
+}
 export function dashboard(opps,config){
   const c=effectiveConfig(config), submissions=opps.map(x=>x.submission).filter(Boolean);
   const histogram=Object.fromEntries(results.map(r=>[r,submissions.filter(s=>s.outcome===r).length]));
-  return {attempts:submissions.length,...histogram,achievements:submissions.flatMap(s=>s.achievements??[]),
+  return {attempts:submissions.length,committed:opps.filter(isCommitted).length,...histogram,achievements:submissions.flatMap(s=>s.achievements??[]),
     active:opps.filter(x=>x.preparation?.status==='active'),actionable:opps.filter(x=>isActionable(x,c.threshold)).length,
     invested:opps.reduce((sum,o)=>sum+elapsed(o.preparation),0)};
 }
@@ -151,12 +188,15 @@ export function mergeImport(local,incoming){
   for(const note of incoming.journal??[]) if(!notes.has(note.id)) notes.set(note.id,note);
   return {schemaVersion:1,profile:local.profile??incoming.profile??{},config:local.config??incoming.config??{},opportunities:[...rows.values()],journal:[...notes.values()]};
 }
-export function filterRows(opps,{query='',category='',availability:avail='',bucket='actionable',sort='review',threshold=80}={}){
+export function filterRows(opps,{query='',category='',availability:avail='',bucket='actionable',sort='review',threshold=80,interest='',effort='',eligibility=''}={}){
   const q=query.trim().toLowerCase();
   const candidates=opps.filter(o=>
     (!category||o.category===category) && (!avail||o.availability===avail) &&
+    (!interest||(interest==='unrated'?!o.review?.interest:o.review?.interest===Number(interest))) &&
+    (!effort||(o.preparation?.effort??'small')===effort) &&
+    (!eligibility||qualification(o,threshold).status===eligibility) &&
     (!q||[o.title,o.organization,o.category,o.ask,o.why].some(s=>s?.toLowerCase().includes(q))) &&
-    (bucket==='all'||(bucket==='bookmarked'&&o.review?.bookmarked)||(bucket==='shortlist'&&o.review?.disposition==='shortlisted')||
+    (bucket==='all'||(bucket==='committed'&&isCommitted(o))||(bucket==='bookmarked'&&o.review?.bookmarked)||(bucket==='shortlist'&&o.review?.disposition==='shortlisted')||
       (bucket==='actionable'&&isActionable(o,threshold))||(bucket==='research'&&!isActionable(o,threshold)&&!o.history?.length&&!o.submission)||
       (bucket==='history'&&o.history?.length)||(bucket==='preparation'&&o.preparation?.status==='active')||
       (bucket==='submissions'&&o.submission)));

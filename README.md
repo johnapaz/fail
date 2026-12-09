@@ -1,6 +1,6 @@
 # FAIL
 
-A private, local-first workspace for practicing small, brave asks. An explicit rejection advances the personal challenge; a yes and the good things that happen along the way are worth recording in their own right.
+A private, local-first workspace for practicing small, brave asks. Every ask sent advances the personal challenge, regardless of whether the answer is yes, no, or silence. Outcomes are recorded separately.
 
 ## Run locally
 

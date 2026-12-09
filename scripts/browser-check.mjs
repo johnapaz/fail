@@ -29,37 +29,104 @@ try{
     page.on('request',r=>{if(!r.url().startsWith(base+'/'))outside.push(r.url());});
     await page.goto(base+'/#settings');
     await page.getByRole('button',{name:count+' demo records',exact:true}).click();
-    await page.locator('#screen-status').getByText(count+' synthetic examples added.').waitFor();
+    await page.locator('#screen-status').getByText(/Demo board is ready/).waitFor();
+    await page.goto(base+'/#dashboard');
+    await page.locator('.trail-grid').waitFor();
+    assert.equal(await page.locator('.trail-grid .trail-slot').count(),100);
+    assert.equal(await page.locator('.trail-grid .empty').count(),91);
+    assert.equal(await page.locator('.trail-grid .status-accepted').count(),1);
+    assert.equal(await page.locator('.trail-grid .status-rejected').count(),1);
+    await page.locator('[data-action=board-mode][data-value=real]').click();
+    assert.equal(await page.locator('.trail-grid .empty').count(),100);
+    assert.match(await page.locator('.trail-count').innerText(),/0 \/ 100/);
+    await page.locator('[data-action=board-mode][data-value=demo]').click();
+    assert.match(await page.locator('.trail-count').innerText(),/5 \/ 100/);
+    await page.locator('.trail-grid .status-accepted').focus();
+    await page.locator('[role=tooltip]').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('[role=tooltip]').count(),0);
+    await page.locator('.trail-grid .status-accepted').click();
+    await page.locator('dialog[open] .workspace-content').waitFor();
+    assert.equal(await page.locator('dialog[open]').count(),1);
+    assert.match(page.url(),/#dashboard$/);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('dialog[open]').count(),0);
     await page.goto(base+'/#atlas');
-    await page.locator('[data-filter=bucket]').selectOption('all');
+    async function allRows(){
+      await page.locator('[data-action=filters]').click();
+      await page.locator('dialog [data-filter=bucket]').selectOption('all');
+      await page.locator('dialog').getByRole('button',{name:'Done',exact:true}).click();
+    }
+    await allRows();
     const m={count};
     await measure(m,'initial',async()=>{
       await page.reload();await page.locator('article.card').first().waitFor();
     });
-    await page.locator('[data-filter=bucket]').selectOption('all');
-    assert.equal(await page.locator('article.card').count(),5);
+    await allRows();
+    assert.equal(await page.locator('article.card').count(),12);
     assert.match(await page.locator('#pager').innerText(),new RegExp('of '+count+'\\b'));
-    for(const width of [320,393,768,1440]){
-      await page.setViewportSize({width,height:852});
-      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+    for(const size of ['small','medium','large']){
+      await page.locator('[data-action="card-size"][data-value="'+size+'"]').click();
+      await page.locator('[data-action="card-size"][data-value="'+size+'"][aria-pressed="true"]').waitFor();
+      assert.match(await page.locator('#atlas-results').getAttribute('class'),new RegExp('size-'+size));
+    }
+    await page.setViewportSize({width:1440,height:852});
+    await page.locator('[data-layout=columns]').selectOption('4');
+    await page.locator('#atlas-results.columns-4').waitFor();
+    assert.equal(await page.locator('#atlas-results').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),4);
+    const heights=await page.locator('article.card').evaluateAll(els=>els.map(el=>Math.round(el.getBoundingClientRect().height)));
+    assert.ok(Math.max(...heights)-Math.min(...heights)<=1);
+    for(const view of ['list','carousel','cards']){
+      await page.locator('[data-action=atlas-view][data-value="'+view+'"]').click();
+      await page.locator('#atlas-results.mode-'+view).waitFor();
+      assert.equal(await page.locator('article.card').count(),view==='list'?Math.min(20,count):view==='carousel'?1:12);
+      for(const width of [320,393,768,1440]){
+        await page.setViewportSize({width,height:852});
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+      }
     }
     const query=page.getByRole('searchbox',{name:'Search'});
     await measure(m,'filter',async()=>{
-      await query.fill('Porchlight');assert.ok(await page.locator('article.card').count()<=5);
+      await query.fill('Porchlight');assert.ok(await page.locator('article.card').count()<=12);
       assert.match(await page.locator('article.card').first().innerText(),/Porchlight/);
     });
     await query.fill('');
-    const card=page.locator('article.card').first(), summary=card.locator('summary').first();
-    assert.equal(await card.getByRole('textbox',{name:'Your feedback'}).count(),0);
-    await measure(m,'expand',async()=>{await summary.press('Enter');await card.getByRole('textbox',{name:'Your feedback'}).waitFor();});
-    await measure(m,'rating',async()=>{await card.locator('[data-review="interest"]').selectOption('5');});
-    const feedback=card.getByRole('textbox',{name:'Your feedback'});
+    const card=page.locator('article.card').first();
+    assert.equal(await card.locator('form,textarea,details').count(),0);
+    await measure(m,'expand',async()=>{await card.locator('.card-open').click();await page.locator('dialog[open] .workspace-content').waitFor();});
+    const dialog=page.locator('dialog[open]');
+    assert.equal(await dialog.locator('[data-review=interest]').count(),0);
+    await dialog.locator('[data-action=workspace-tab][data-value=feedback]').click();
+    await measure(m,'rating',async()=>{await dialog.locator('[data-review=interest]').selectOption('5');});
+    const feedback=dialog.locator('[data-feedback]');
     const notes='Synthetic check '+count+' – ordinary feedback entry';
     await measure(m,'feedback',async()=>{await feedback.fill(notes);assert.equal(await feedback.inputValue(),notes);});
-    await measure(m,'persist',async()=>{await card.getByText('Saved on this device.',{exact:true}).waitFor();});
-    await page.reload();await page.locator('article.card').first().locator('summary').first().press('Enter');
-    assert.equal(await page.locator('article.card').first().getByRole('textbox',{name:'Your feedback'}).inputValue(),notes);
-    assert.equal(await page.locator('article.card').first().locator('[data-review="interest"]').inputValue(),'5');
+    await measure(m,'persist',async()=>{await dialog.getByText('Saved on this device.',{exact:true}).waitFor();});
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await card.locator('.card-open').click();
+    await dialog.locator('[data-action=workspace-tab][data-value=feedback]').click();
+    assert.equal(await dialog.locator('[data-feedback]').inputValue(),notes);
+    assert.equal(await dialog.locator('[data-review=interest]').inputValue(),'5');
+    const id=await card.getAttribute('data-id');
+    await dialog.locator('[data-action=commit]').click();
+    await dialog.locator('.status-label.status-committed').waitFor();
+    await dialog.locator('[data-full-page]').click();
+    await page.locator('main .opportunity-workspace').waitFor();
+    assert.match(page.url(),/#opportunity\//);
+    assert.equal(await page.locator('dialog').count(),0);
+    await page.goto(base+'/#dashboard');
+    await page.locator('.trail-grid').waitFor();
+    assert.equal(await page.locator('.trail-grid .empty').count(),90);
+    const tile=page.locator('.trail-grid button[data-target="'+id+'"]');
+    assert.match(await tile.getAttribute('aria-label'),/Planned/);
+    assert.match(await page.locator('.trail-count').innerText(),/5 \/ 100/);
+    await tile.click();
+    await dialog.locator('[data-action=workspace-tab][data-value=history]').click();
+    await dialog.locator('[data-action=release-commitment]').click();
+    await dialog.locator('[data-action=commit]').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.trail-grid .empty').count(),91);
     assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
     if(process.env.FAIL_PERF_ENFORCE==='1')for(const [k,max] of Object.entries(maxMs))assert.ok(m[k]<=max,k+' exceeded '+max+' ms for '+count);
     timings.push(m);
