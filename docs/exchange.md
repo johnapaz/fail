@@ -20,3 +20,17 @@ Research stewardship owns published facts, sources, requirements, and verificati
 | Submitted date and observed result | `submission.submittedAt`, `submission.outcome` |
 
 Keep original feedback verbatim, including any truncated text. Do not map a tentative review disposition to submission or outcome. Produce exports only for the participant's private use; avoid employer/client links or confidential material. JSON is the lossless backup and restore format. CSV is a flat exchange for opportunity research fields only, not a journal or owner-review backup.
+
+## Additive participant fields — Trailhead iteration
+
+The updated v1 reader accepts all previous v1 snapshots unchanged. The optional fields below belong to the participant and are not research imports:
+
+- `review.committedAt`: ISO timestamp of an explicit commitment.
+- `review.challengeSlot`: stable positive tile number.
+- `config.cardSize`: `small`, `medium`, or `large` (the existing `view: "list"` remains independent).
+
+The full JSON backup preserves these fields. The research CSV intentionally omits them. The merge workflow preserves an existing local review, including its slot, and local view preferences. Do not infer a commitment from a bookmark, shortlist or interest rating. Starting preparation or recording an already-sent ask allocates a tile for older workflows. Older snapshots containing actual preparation or submissions display those records as legacy commitments.
+
+The board starts with the configured rejection target of numbered dotted slots. Committing occupies an unused slot without recording an attempt or rejection. Existing explicit slot numbers remain fixed; if an import contains duplicate slot numbers, the earliest recorded commitment (ID as a deterministic tie-break) gets the requested number and the others fill free slots. Release an unused commitment to return its square to dotted; keep historical tiles for actual preparation, submissions, and replacements. If commitments exceed the goal, show additional pages of up to 100 slots. Only explicit rejected submissions advance the rejection goal.
+
+Older strict v1 readers may reject the new optional fields. Do not overwrite a full backup or discard participant state to make it fit an older reader; use the updated application for full restore and the existing research-only CSV/JSON format for stewardship exchange. No data migration or external service is required for existing snapshots.
