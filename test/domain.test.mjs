@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
 import {createValidator,qualification,isActionable,filterRows,elapsed,stopped,canStart,dashboard,isCommitted,trailheadSlots,commitmentReview,trailheadStatus,mergeImport,safeUrl} from '../app/domain.mjs';
-import {sampleRows} from '../app/fixtures.mjs';
+import {sampleRows,seedDemoProgress} from '../app/fixtures.mjs';
 import {fromCsv,toCsv} from '../app/csv.mjs';
 const schema=JSON.parse(await readFile(new URL('../contracts/opportunity-atlas.v1.schema.json',import.meta.url)));
 const validate=createValidator(schema);
@@ -157,4 +157,22 @@ test('interest, effort, eligibility and committed filters combine without counti
   assert.deepEqual(filterRows([a,b],{bucket:'committed',interest:'5',effort:'small'}).map(o=>o.id),['a']);
   assert.deepEqual(filterRows([a,b],{bucket:'all',interest:'unrated',effort:'micro'}).map(o=>o.id),['b']);
   assert.equal(filterRows([a,b],{bucket:'all',eligibility:'qualified'}).length,2);
+});
+
+test('demo progress illustrates all states without overwriting an existing demo attempt',()=>{
+  const rows=seedDemoProgress(sampleRows(22));
+  assert.deepEqual(validate(snapshot(rows)),[]);
+  assert.equal(trailheadSlots(rows).length,9);
+  assert.equal(dashboard(rows,{}).attempts,5);
+  assert.equal(dashboard(rows,{}).accepted,1);
+  assert.equal(dashboard(rows,{}).rejected,1);
+  assert.equal(new Set(trailheadSlots(rows).map(x=>trailheadStatus(x.opportunity))).size,9);
+  assert.deepEqual(seedDemoProgress(rows),rows);
+  assert.equal(sampleRows(22).some(isCommitted),false);
+});
+test('carousel and independent grid size are optional compatible configuration',()=>{
+  for(const view of ['cards','list','carousel'])for(const gridColumns of [0,2,3,4,5]){
+    assert.deepEqual(validate({...snapshot([]),config:{view,gridColumns,cardSize:'small'}}),[]);
+  }
+  assert.notEqual(validate({...snapshot([]),config:{gridColumns:99}}).length,0);
 });
