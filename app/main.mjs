@@ -7,7 +7,7 @@ const app=document.querySelector('#app'), live=document.querySelector('#live');
 const tabs=['dashboard','atlas','journal','settings'];
 const assessment={qualified:'Qualified',credible_exception:'Credible route',undetermined:'Needs evidence',ineligible:'Not eligible'};
 const names={pending:'Pending',rejected:'Explicit rejection',accepted:'Accepted',unanswered:'Unanswered',withdrawn:'Withdrawn',formal:'Formal criteria',discretionary:'Discretionary',open:'Open',rolling:'Rolling',upcoming:'Upcoming',unverified:'Unverified',closed:'Closed',unreviewed:'Not yet reviewed',shortlisted:'Shortlisted',research:'Research further',deferred:'Deferred',replacement:'Replacement candidate',micro:'Micro',small:'Small',medium:'Medium',large:'Large',special:'Special project',inactive:'Not started',active:'Active',simplified:'Simplified',finished:'Finished',not_applicable:'Not applicable',met:'Met',unmet:'Not met',unknown:'Unknown',finalist:'Finalist',invitation:'Unexpected invitation',connection:'New connection',creative_work:'Creative work completed',lesson:'Lesson learned',other:'Other positive outcome',private:'Private',selected:'Selected for possible publication',draft:'Draft',ready:'Ready to consider for publication',published:'Already published elsewhere'};
-const pageSize=5;
+const pageSize=()=>currentConfig().view==='carousel'?1:currentConfig().view==='list'?20:12;
 const empty={schemaVersion:1,profile:{},config:{},opportunities:[],journal:[]};
 let state=structuredClone(empty), repo, validate, current='dashboard', page=0, proposedImport=null, journalEditing='', storeFailure='', busy=false;
 const defaultFilters=()=>({query:'',bucket:'actionable',category:'',availability:'',sort:'review',interest:'',effort:'',eligibility:''});
@@ -176,28 +176,39 @@ function renderDashboard(){
     (!state.opportunities.length?'<section class="panel"><h2>Start with your work, or a demo</h2><p>Enter one real ask, import your private Atlas export, or load synthetic opportunities to explore.</p><div class="actions"><button data-action="to-atlas">Add an opportunity</button><button data-action="to-settings">Import or try synthetic data</button></div></section>':'');
 }
 function densityControls(){
-  const c=currentConfig(),active=c.view==='list'?'list':c.cardSize;
-  return '<div class="density-control" role="group" aria-label="Opportunity card size">'+[['small','Small'],['medium','Medium'],['large','Large'],['list','List']].map(([v,label])=>'<button type="button" data-action="card-size" data-value="'+v+'" aria-pressed="'+(active===v)+'">'+label+'</button>').join('')+'</div>';
+  const c=currentConfig(),v=c.view;
+  const control=(action,label,choices,active)=>'<div class="density-control" role="group" aria-label="'+label+'">'+choices.map(([key,name])=>'<button type="button" data-action="'+action+'" data-value="'+key+'" aria-pressed="'+(active===key)+'">'+name+'</button>').join('')+'</div>';
+  return control('atlas-view','Browse mode',[['cards','Grid'],['list','List'],['carousel','Carousel']],v)+
+    (v==='cards'?control('card-size','Card size',[['small','S'],['medium','M'],['large','L']],c.cardSize)+'<label class="grid-choice"><span class="sr">Grid columns</span><select data-layout="columns" aria-label="Grid columns">'+custom({'0':'Auto columns',2:'2 columns',3:'3 columns',4:'4 columns',5:'5 columns'},String(c.gridColumns??0))+'</select></label>':'');
 }
 function atlasClass(){
-  const c=currentConfig();return 'cards size-'+c.cardSize+(c.view==='list'?' list':'');
+  const c=currentConfig();return 'cards size-'+c.cardSize+' mode-'+c.view+(c.gridColumns?' columns-'+c.gridColumns:'');
+}
+function filterFields(){
+  const cats=[...new Set([...currentConfig().categories,...state.opportunities.map(o=>o.category)])].sort();
+  const field=(name,label,choices)=>'<label>'+label+'<select data-filter="'+name+'">'+custom(choices,filters[name])+'</select></label>';
+  return '<div class="form-grid">'+
+  field('bucket','Show',{actionable:'Ready',all:'All opportunities',research:'Research & closed',committed:'Planned',shortlist:'Shortlisted',bookmarked:'Bookmarked',preparation:'In preparation',submissions:'Sent',history:'Replaced'})+
+  '<label>Category<select data-filter="category"><option value="">All categories</option>'+opts(cats,filters.category)+'</select></label>'+
+  '<label>Availability<select data-filter="availability"><option value="">All availability</option>'+opts(availability,filters.availability)+'</select></label>'+
+  field('interest','Interest',{'':'Any rating',1:'1',2:'2',3:'3',4:'4',5:'5',unrated:'Not yet rated'})+
+  field('effort','Effort',{'':'Any effort',micro:'Micro',small:'Small',medium:'Medium',large:'Large',special:'Special project'})+
+  field('eligibility','Eligibility',{'':'Any assessment',qualified:'Qualified',credible_exception:'Credible route',undetermined:'Needs evidence',ineligible:'Not eligible'})+'</div>';
 }
 function renderAtlas(){
-  const cats=[...new Set([...currentConfig().categories,...state.opportunities.map(o=>o.category)])].sort();
-  return '<section class="atlas-intro"><div>'+heading('Opportunity Atlas','What if you asked?','Discover something you would actually love to do. Five possibilities at a time.')+'</div><button class="primary surprise-button" data-action="surprise">✳ Surprise me</button></section>'+
-    '<div class="panel discovery-tools"><div class="toolbar">'+
-    '<label>Search<input id="query" type="search" autocomplete="off" value="'+val(filters.query)+'"></label>'+
-    '<label>View<select data-filter="bucket">'+custom({actionable:'Ready',all:'All opportunities',research:'Research & closed',committed:'Committed',shortlist:'Shortlisted',bookmarked:'Bookmarked',preparation:'In preparation',submissions:'Submitted',history:'Replaced'},filters.bucket)+'</select></label>'+
-    '<label>Category<select data-filter="category"><option value="">All categories</option>'+opts(cats,filters.category)+'</select></label>'+
-    '<label>Availability<select data-filter="availability"><option value="">All availability</option>'+opts(availability,filters.availability)+'</select></label>'+
-    '</div><div class="actions"><label>Sort<select data-filter="sort">'+custom({review:'Original order',deadline:'Earliest cutoff',interest:'Highest interest',title:'Title'},filters.sort)+'</select></label>'+
-    densityControls()+'<button type="button" class="subtle" data-action="reset-filters">Clear filters</button></div>'+
-    '<details class="more-filters" '+(filters.interest||filters.effort||filters.eligibility?'open':'')+'><summary>More filters</summary><div class="form-grid">'+
-    '<label>Interest<select data-filter="interest"><option value=""'+selected('',filters.interest)+'>Any rating</option>'+custom({1:'1 — Not for me',2:'2 — Low interest',3:'3 — Curious',4:'4 — Interested',5:'5 — Excited'},filters.interest)+'<option value="unrated"'+selected('unrated',filters.interest)+'>Not yet rated</option></select></label>'+
-    '<label>Effort<select data-filter="effort">'+custom({'':'Any effort',micro:'Micro',small:'Small',medium:'Medium',large:'Large',special:'Special project'},filters.effort)+'</select></label>'+
-    '<label>Eligibility<select data-filter="eligibility">'+custom({'':'Any assessment',qualified:'Qualified',credible_exception:'Credible route',undetermined:'Needs evidence',ineligible:'Not eligible'},filters.eligibility)+'</select></label></div></details>'+
-    '<details id="new-opp"><summary>Add your own opportunity</summary>'+newOpportunityForm()+'</details></div>'+
-    '<div id="atlas-results" class="'+atlasClass()+'"></div><div id="pager" class="pagination"></div>';
+  return '<section class="atlas-intro compact-intro"><div><h1>Opportunity Atlas</h1><p class="lede">Find something worth asking for.</p></div><button class="subtle surprise-button" data-action="surprise">✳ Surprise me</button></section>'+
+  '<div class="atlas-toolbar"><label class="search-control"><span class="sr">Search</span><input id="query" type="search" placeholder="Find an opportunity…" autocomplete="off" value="'+val(filters.query)+'"></label>'+
+  iconButton('filters','Filters','filter')+
+  '<label class="sort-control"><span class="sr">Sort</span><select data-filter="sort" aria-label="Sort">'+custom({review:'Original order',deadline:'Earliest cutoff',interest:'Highest interest',title:'Title'},filters.sort)+'</select></label>'+
+  densityControls()+iconButton('add-opportunity','Add opportunity','plus')+'</div>'+
+  '<div id="atlas-filter-summary" class="filter-summary">'+filterSummary()+'</div>'+
+  '<div id="atlas-results" class="'+atlasClass()+'"></div><div id="pager" class="pagination"></div>';
+}
+function filterSummary(){
+  const keys=['bucket','category','availability','interest','effort','eligibility'];
+  const labels={bucket:'Show',category:'Category',availability:'Availability',interest:'Interest',effort:'Effort',eligibility:'Eligibility'};
+  const active=keys.filter(k=>filters[k]&&!(k==='bucket'&&filters[k]==='all'));
+  return active.map(k=>'<button class="filter-chip" data-action="clear-filter" data-value="'+k+'">'+e(labels[k])+': '+e(pretty(filters[k]))+' ×</button>').join('')+(active.length?'<button class="subtle" data-action="reset-filters">Clear all</button>':'');
 }
 function newOpportunityForm(){
   return '<form data-form="new-opportunity" class="form-grid content-section">'+
@@ -210,31 +221,23 @@ function newOpportunityForm(){
 }
 function visibleRows(){return filterRows(state.opportunities,{...filters,threshold:currentConfig().threshold});}
 function renderRows(){
-  const out=document.querySelector('#atlas-results'),pager=document.querySelector('#pager');
-  if(!out||!pager)return;
-  const all=visibleRows();
-  page=Math.min(Math.max(0,page),Math.max(0,Math.ceil(all.length/pageSize)-1));
-  const shown=all.slice(page*pageSize,page*pageSize+pageSize);
-  const slots=new Map(trailheadSlots(state.opportunities).map(x=>[x.opportunity.id,x.slot]));
-  out.innerHTML=shown.map(o=>card(o,slots.get(o.id))).join('')||'<p class="panel">No matches. Try a different view or add an opportunity.</p>';
-  pager.innerHTML=all.length?'<button data-action="previous" '+(page===0?'disabled':'')+'>Previous</button><span class="small" role="status">'+(page*pageSize+1)+'–'+(page*pageSize+shown.length)+' of '+all.length+'</span><button data-action="next" '+((page+1)*pageSize>=all.length?'disabled':'')+'>Next</button>':'';
+  const out=document.querySelector('#atlas-results'),pager=document.querySelector('#pager');if(!out||!pager)return;
+  const all=visibleRows(),size=pageSize();
+  page=Math.min(Math.max(0,page),Math.max(0,Math.ceil(all.length/size)-1));
+  const shown=all.slice(page*size,page*size+size);
+  const slots=new Map([...trailheadSlots(realRows()),...trailheadSlots(state.opportunities.filter(demoRow))].map(x=>[x.opportunity.id,x.slot]));
+  out.className=atlasClass();out.innerHTML=shown.map(o=>card(o,slots.get(o.id))).join('')||'<p class="panel">No matches. Try clearing filters.</p>';
+  pager.innerHTML=all.length?'<button data-action="previous" '+(page===0?'disabled':'')+' aria-label="Previous opportunities">← Previous</button><span class="small" role="status">'+(page*size+1)+'–'+(page*size+shown.length)+' of '+all.length+'</span><button data-action="next" '+((page+1)*size>=all.length?'disabled':'')+' aria-label="Next opportunities">Next →</button>':'';
+  const summary=document.querySelector('#atlas-filter-summary');if(summary)summary.innerHTML=filterSummary();
 }
 function card(o,knownSlot){
-  const q=qualification(o,currentConfig().threshold), p=o.preparation??{}, rating=o.review?.interest;
-  const scale=['Not for me','Low interest','Curious','Interested','Excited'];
-  const committed=isCommitted(o), slot=committed?(knownSlot??trailheadSlots(state.opportunities).find(x=>x.opportunity.id===o.id)?.slot):null;
-  const rates=scale.map((name,i)=>'<button type="button" data-action="rate-interest" data-value="'+(i+1)+'" aria-label="'+(i+1)+' — '+name+'" aria-pressed="'+(rating===i+1)+'" title="'+name+'">'+(i+1)+'</button>').join('');
+  const q=qualification(o,currentConfig().threshold), rating=o.review?.interest, committed=isCommitted(o), slot=committed?(knownSlot??trailheadSlots(peerRows(o)).find(x=>x.opportunity.id===o.id)?.slot):null;
   return '<article class="card discovery-card" data-id="'+e(o.id)+'"><header class="opportunity-cover '+tone(o.category)+'">'+
-  '<div class="cover-top"><span class="category-label">'+e(o.category)+'</span><button type="button" class="cover-bookmark" data-action="bookmark" aria-pressed="'+Boolean(o.review?.bookmarked)+'">'+(o.review?.bookmarked?'Bookmarked':'Bookmark')+'</button></div>'+
-  categoryArt(o.category)+'<h2>'+e(o.title)+'</h2><p class="organization">'+(o.id.startsWith('demo-')?'Synthetic · ':'')+e(o.organization)+'</p></header>'+
-  '<div class="card-body"><p class="ask-copy">'+e(o.ask)+'</p><div class="yes-copy"><span class="eyebrow">Imagine a yes</span><p>'+e(o.outcome)+'</p></div>'+
-  (o.why?'<p class="why">'+e(o.why)+'</p>':'')+
-  '<div class="opportunity-facts"><span><b>Prep</b> '+e(duration(o)?duration(o)+' min':'Set explicitly')+'</span><span><b>Eligibility</b> <span data-card-qualification>'+e(assessment[q.status])+'</span></span><span><b>Availability</b> '+e(pretty(o.availability))+(o.deadline?' · '+date(o.deadline):'')+'</span></div>'+
-  (p.status==='active'?'<p class="small"><strong>In preparation</strong></p>':'')+(o.submission?'<p class="small"><strong>'+e(pretty(o.submission.outcome))+'</strong></p>':'')+
-  '<div class="quick-review"><div class="rating-heading"><span>Does this excite you?</span><span class="rating-caption" data-rating-caption>'+e(rating?scale[rating-1]:'Not rated')+'</span></div><div class="rating-row" role="group" aria-label="Interest rating">'+rates+'</div><p class="sr" data-quick-save role="status"></p></div>'+
-  '<div class="actions card-actions"><button class="secondary-action" data-action="shortlist" aria-pressed="'+(o.review?.disposition==='shortlisted')+'">'+(o.review?.disposition==='shortlisted'?'Shortlisted':'Shortlist')+'</button>'+
-  (committed?'<span class="commit-label">✓ Challenge #'+slot+'</span>':'<button class="primary" data-action="commit" '+(!usable(o)?'disabled title="Verify eligibility and availability first"':'')+'>Commit</button>')+'</div></div>'+
-  '<details data-opportunity><summary>Explore details &amp; preparation</summary><div class="details"></div></details></article>';
+  '<div class="cover-top"><span class="category-label">'+e(o.category)+'</span><div class="card-icons">'+iconButton('bookmark','Bookmark','bookmark',o.review?.bookmarked??false)+iconButton('shortlist','Shortlist','shortlist',o.review?.disposition==='shortlisted')+'</div></div>'+
+  categoryArt(o.category)+'<h2><button type="button" class="card-open" data-action="open-row" data-target="'+e(o.id)+'">'+e(o.title)+'</button></h2><p class="organization">'+(demoRow(o)?'Demo · ':'')+e(o.organization)+'</p></header>'+
+  '<div class="card-body"><p class="ask-copy">'+e(o.ask)+'</p><p class="yes-copy">'+e(o.outcome)+'</p>'+
+  '<div class="opportunity-facts"><span title="Preparation time">'+ico('clock')+e(duration(o)?duration(o)+'m':'Set time')+'</span><span title="Eligibility">'+ico('check')+e(assessment[q.status])+'</span><span title="Availability">'+ico('calendar')+e(o.deadline||pretty(o.availability))+'</span></div>'+
+  '<div class="card-meta"><span data-rating-caption>'+(rating?'Interest '+e(rating)+'/5':'Unrated')+'</span>'+(committed?'<span class="status-label status-'+trailheadStatus(o)+'">#'+slot+' · '+e(trailLabels[trailheadStatus(o)])+'</span>':'')+'</div></div></article>';
 }
 function syncRating(row,value){
   const labels=['Not for me','Low interest','Curious','Interested','Excited'];
@@ -455,7 +458,7 @@ async function flushDrafts(){
 function changeBucket(bucket){filters={...defaultFilters(),bucket,sort:filters.sort};page=0;}
 function focusRow(id,panelId){
   const item=byId(id);if(!item)return;
-  changeBucket('all');page=Math.floor(visibleRows().findIndex(o=>o.id===id)/pageSize);
+  changeBucket('all');page=Math.floor(visibleRows().findIndex(o=>o.id===id)/pageSize());
   current='atlas';
   if(location.hash!=='#atlas')history.replaceState(null,'','#atlas');
   render();
