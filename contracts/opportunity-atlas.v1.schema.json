@@ -133,6 +133,13 @@
             "cards",
             "list"
           ]
+        },
+        "cardSize": {
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ]
         }
       }
     },
@@ -372,6 +379,15 @@
         },
         "eligibility": {
           "$ref": "#/$defs/eligibility"
+        },
+        "committedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "challengeSlot": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
         }
       }
     },
