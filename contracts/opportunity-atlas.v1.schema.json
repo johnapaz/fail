@@ -1,0 +1,676 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FAIL Opportunity Atlas snapshot v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "profile": {
+      "$ref": "#/$defs/profile"
+    },
+    "config": {
+      "$ref": "#/$defs/config"
+    },
+    "opportunities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/opportunity"
+      },
+      "maxItems": 5000
+    },
+    "journal": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/reflection"
+      },
+      "maxItems": 5000
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "opportunities"
+  ],
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "interests": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 240,
+            "minLength": 1
+          },
+          "maxItems": 30
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 240,
+          "minLength": 1
+        },
+        "rejectionTarget": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "threshold": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 240,
+            "minLength": 1
+          },
+          "maxItems": 50
+        },
+        "activeLimit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "specialLimit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "weeklyCadence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "budgets": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "micro": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440
+            },
+            "small": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440
+            },
+            "medium": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440
+            },
+            "large": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440
+            }
+          }
+        },
+        "theme": {
+          "enum": [
+            "system",
+            "light",
+            "dark"
+          ]
+        },
+        "view": {
+          "enum": [
+            "cards",
+            "list"
+          ]
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://",
+          "maxLength": 2048
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 240,
+          "minLength": 1
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "met",
+            "unmet",
+            "unknown",
+            "not_applicable"
+          ]
+        },
+        "evidence": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "sourceUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://",
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "required",
+        "status"
+      ]
+    },
+    "eligibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "formal",
+            "discretionary"
+          ]
+        },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/criterion"
+          },
+          "maxItems": 100
+        },
+        "exceptionReason": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "plausibility": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 4000
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "preparation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "inactive",
+            "active",
+            "simplified",
+            "deferred",
+            "finished"
+          ]
+        },
+        "effort": {
+          "enum": [
+            "micro",
+            "small",
+            "medium",
+            "large",
+            "special"
+          ]
+        },
+        "budgetMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10080
+        },
+        "elapsedSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31536000
+        },
+        "runningSince": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "personalCutoff": {
+          "type": "string",
+          "format": "date"
+        },
+        "minimum": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "maxItems": 30
+        },
+        "doneDefinition": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "fromMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10080
+              },
+              "toMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10080
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 12000,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "at",
+              "fromMinutes",
+              "toMinutes",
+              "reason"
+            ]
+          },
+          "maxItems": 100
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "interest": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "stretch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "feedback": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "bookmarked": {
+          "type": "boolean"
+        },
+        "disposition": {
+          "enum": [
+            "unreviewed",
+            "shortlisted",
+            "research",
+            "deferred",
+            "replacement"
+          ]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "eligibility": {
+          "$ref": "#/$defs/eligibility"
+        }
+      }
+    },
+    "achievement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "type": {
+          "enum": [
+            "shortlisted",
+            "finalist",
+            "invitation",
+            "connection",
+            "creative_work",
+            "lesson",
+            "other"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 240,
+          "minLength": 1
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label",
+        "at"
+      ]
+    },
+    "submission": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "outcome": {
+          "enum": [
+            "pending",
+            "rejected",
+            "accepted",
+            "unanswered",
+            "withdrawn"
+          ]
+        },
+        "outcomeAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "achievements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/achievement"
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "submittedAt",
+        "outcome"
+      ]
+    },
+    "history": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "replacementId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 12000,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "replacementId",
+        "at",
+        "reason"
+      ]
+    },
+    "opportunity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 240,
+          "minLength": 1
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 240,
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 240,
+          "minLength": 1
+        },
+        "ask": {
+          "type": "string",
+          "maxLength": 12000,
+          "minLength": 1
+        },
+        "outcome": {
+          "type": "string",
+          "maxLength": 12000,
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "mode": {
+          "enum": [
+            "online",
+            "onsite",
+            "hybrid",
+            "unknown"
+          ]
+        },
+        "availability": {
+          "enum": [
+            "open",
+            "rolling",
+            "discretionary",
+            "upcoming",
+            "unverified",
+            "closed"
+          ]
+        },
+        "deadline": {
+          "type": "string",
+          "format": "date"
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date"
+        },
+        "applicationUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://",
+          "maxLength": 2048
+        },
+        "requirements": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "cost": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "commitment": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "idea": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "firstAction": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "authorship": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          },
+          "maxItems": 50
+        },
+        "eligibility": {
+          "$ref": "#/$defs/eligibility"
+        },
+        "preparation": {
+          "$ref": "#/$defs/preparation"
+        },
+        "review": {
+          "$ref": "#/$defs/review"
+        },
+        "submission": {
+          "$ref": "#/$defs/submission"
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/history"
+          },
+          "maxItems": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "organization",
+        "category",
+        "ask",
+        "outcome",
+        "availability"
+      ]
+    },
+    "reflection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 240,
+          "minLength": 1
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 12000,
+          "minLength": 1
+        },
+        "visibility": {
+          "enum": [
+            "private",
+            "selected"
+          ]
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "ready",
+            "published"
+          ]
+        },
+        "opportunityId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "body",
+        "visibility",
+        "status",
+        "createdAt"
+      ]
+    }
+  }
+}
