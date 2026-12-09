@@ -131,7 +131,8 @@
         "view": {
           "enum": [
             "cards",
-            "list"
+            "list",
+            "carousel"
           ]
         },
         "cardSize": {
@@ -139,6 +140,15 @@
             "small",
             "medium",
             "large"
+          ]
+        },
+        "gridColumns": {
+          "enum": [
+            0,
+            2,
+            3,
+            4,
+            5
           ]
         }
       }
