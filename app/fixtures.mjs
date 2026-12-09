@@ -30,3 +30,21 @@ export function sampleRows(count=22){
     return o;
   });
 }
+
+/** Exercise the status board without turning sample data into real activity. */
+export function seedDemoProgress(rows){
+  if(rows.some(o=>o.review?.committedAt||o.review?.challengeSlot||o.submission||['active','deferred','simplified','finished'].includes(o.preparation?.status)))return rows;
+  const choices=['committed','preparing','pending','accepted','rejected','unanswered','deferred','withdrawn','replaced'];
+  const stamp='2026-12-01T12:00:00.000Z';
+  return rows.map((o,i)=>{
+    const status=choices[i-8];if(!status)return o;
+    const result={...o,review:{...o.review,committedAt:stamp,challengeSlot:i-7}};
+    if(status==='preparing'||status==='deferred')result.preparation={...o.preparation,status:status==='preparing'?'active':'deferred',budgetMinutes:30,elapsedSeconds:0};
+    if(['pending','accepted','rejected','unanswered','withdrawn'].includes(status)){
+      result.submission={submittedAt:stamp,outcome:status,achievements:[],note:'Synthetic demonstration only.'};
+      result.preparation={...o.preparation,status:'finished'};
+    }
+    if(status==='replaced'&&rows[i+1])result.history=[{replacementId:rows[i+1].id,at:stamp,reason:'Synthetic replacement example.'}];
+    return result;
+  });
+}
