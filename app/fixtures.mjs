@@ -38,7 +38,7 @@ export function seedDemoProgress(rows){
   const stamp='2026-12-01T12:00:00.000Z';
   return rows.map((o,i)=>{
     const status=choices[i-8];if(!status)return o;
-    const result={...o,review:{...o.review,committedAt:stamp,challengeSlot:i-7}};
+    const result={...o,availability:'rolling',eligibility:o.eligibility?.kind==='formal'?{...o.eligibility,criteria:o.eligibility.criteria.map(c=>({...c,status:'met'}))}:o.eligibility,review:{...o.review,committedAt:stamp,challengeSlot:i-7}};
     if(status==='preparing'||status==='deferred')result.preparation={...o.preparation,status:status==='preparing'?'active':'deferred',budgetMinutes:30,elapsedSeconds:0};
     if(['pending','accepted','rejected','unanswered','withdrawn'].includes(status)){
       result.submission={submittedAt:stamp,outcome:status,achievements:[],note:'Synthetic demonstration only.'};
