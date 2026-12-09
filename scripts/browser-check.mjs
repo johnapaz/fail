@@ -51,8 +51,17 @@ try{
     await query.fill('');
     const card=page.locator('article.card').first(), summary=card.locator('summary').first();
     assert.equal(await card.getByRole('textbox',{name:'Your feedback'}).count(),0);
+    assert.equal(await card.locator('.category-art').count(),1);
+    const quick=card.locator('[data-action="rate-interest"][data-value="4"]');
+    await quick.click();
+    await quick.and(card.locator('[aria-pressed="true"]')).waitFor();
+    assert.equal(await card.locator('[data-rating-caption]').innerText(),'Interested');
+    assert.equal(await card.locator('details[data-opportunity]').getAttribute('open'),null);
+
     await measure(m,'expand',async()=>{await summary.press('Enter');await card.getByRole('textbox',{name:'Your feedback'}).waitFor();});
+    assert.equal(await card.locator('[data-review="interest"]').inputValue(),'4');
     await measure(m,'rating',async()=>{await card.locator('[data-review="interest"]').selectOption('5');});
+    await card.locator('[data-action="rate-interest"][data-value="5"][aria-pressed="true"]').waitFor();
     const feedback=card.getByRole('textbox',{name:'Your feedback'});
     const notes='Synthetic check '+count+' – ordinary feedback entry';
     await measure(m,'feedback',async()=>{await feedback.fill(notes);assert.equal(await feedback.inputValue(),notes);});
