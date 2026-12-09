@@ -149,7 +149,7 @@ function renderDashboard(){
   const active=[...d.active].sort((a,b)=>(a.preparation.personalCutoff||'9999').localeCompare(b.preparation.personalCutoff||'9999'));
   const upcoming=[...state.opportunities].filter(o=>!o.submission&&(o.preparation?.personalCutoff||'')>=dateLocal()).sort((a,b)=>a.preparation.personalCutoff.localeCompare(b.preparation.personalCutoff)).slice(0,3);
   const metric=(n,t)=>'<div class="metric"><strong>'+n+'</strong><span>'+t+'</span></div>';
-  return '<div class="hero"><section class="panel warm">'+heading('Your adventure',c.title,'A little less afraid of asking. A little more open to possibility.')+
+  return '<div class="hero"><section class="panel warm"><div class="hero-copy">'+heading('Your adventure',c.title,'A little less afraid of asking. A little more open to possibility.')+'</div>'+
     '<div class="actions"><button class="primary" data-action="to-atlas">Find an ask</button><button data-action="surprise">Surprise me</button></div></section>'+
     '</div>'+renderTrail(c,d)+
     '<section class="panel"><h2>What you tried</h2><div class="metric-grid">'+metric(d.attempts,'Attempts')+metric(d.accepted,'Yeses')+metric(d.pending,'Pending')+metric(d.unanswered,'Unanswered')+metric(d.withdrawn,'Withdrawn')+metric(d.achievements.length,'Other wins')+metric(d.actionable,'Ready to explore')+metric(formatTime(d.invested),'Time invested')+'</div>'+
