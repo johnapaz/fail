@@ -315,3 +315,17 @@ button.trail-slot:hover{outline:2px solid var(--focus);outline-offset:1px}
 @media(max-width:39rem){.cards.size-small:not(.list),.cards.size-medium:not(.list),.cards.list .discovery-card{grid-template-columns:1fr}.trail-heading{gap:.5rem}.trail-board{padding:.85rem}.trail-grid{gap:4px}.trail-slot{border-radius:4px}.trail-slot .slot-mark{font-size:1rem}.cards.list .card-actions{justify-content:stretch}.cards.list .card-actions button,.cards.list .commit-label{flex:1}.detail-panel>summary{flex-wrap:wrap}.detail-panel>summary small{flex-basis:auto}.density-control button{padding-inline:.65rem}}
 @media(max-width:24rem){.trail-grid{gap:3px}.trail-slot .slot-number{font-size:.56rem}.trail-slot .slot-mark{font-size:.75rem}.trail-heading h2{font-size:1.65rem}.density-control{width:100%;justify-content:space-between}.density-control button{flex:1;padding-inline:.3rem}.discovery-tools .more-filters .form-grid{grid-template-columns:1fr}}
 @media(forced-colors:active){button.trail-slot{border:2px solid ButtonText}.trail-slot.empty{border:1px dotted GrayText}.density-control button[aria-pressed=true]{outline:2px solid Highlight}}
+
+.hero-copy{min-width:0;flex:1 1 24rem}
+.hero-copy h1{overflow-wrap:anywhere}
+.prep-intent{background:var(--warm);border-radius:.7rem;padding:.75rem .9rem;margin:.65rem 0}
+.prep-intent p:last-child{margin:0;font-weight:650}
+.prep-steps{padding-left:1.5rem;font-size:.91rem;line-height:1.55}
+.prep-steps li{padding:.1rem 0}
+.density-control button,.cover-bookmark{min-height:44px}
+button.trail-slot.tone0{background:var(--tone0)}button.trail-slot.tone1{background:var(--tone1)}
+button.trail-slot.tone2{background:var(--tone2)}button.trail-slot.tone3{background:var(--tone3)}
+button.trail-slot.tone4{background:var(--tone4)}button.trail-slot.tone5{background:var(--tone5)}
+button.trail-slot.tone6{background:var(--tone6)}button.trail-slot.tone7{background:var(--tone7)}
+@media(max-width:39rem){.hero-copy{flex-basis:100%}}
+@media(max-width:24rem){.trail-board{padding:.6rem}.trail-grid{gap:2px}.trail-slot .slot-number{font-size:.61rem}}
