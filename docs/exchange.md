@@ -21,7 +21,7 @@ Research stewardship owns published facts, sources, requirements, and verificati
 
 Keep original feedback verbatim, including any truncated text. Do not map a tentative review disposition to submission or outcome. Produce exports only for the participant's private use; avoid employer/client links or confidential material. JSON is the lossless backup and restore format. CSV is a flat exchange for opportunity research fields only, not a journal or owner-review backup.
 
-## Additive participant fields — Trailhead iteration
+## Additive participant fields — My challenge iteration
 
 The updated v1 reader accepts all previous v1 snapshots unchanged. The optional fields below belong to the participant and are not research imports:
 
@@ -31,6 +31,8 @@ The updated v1 reader accepts all previous v1 snapshots unchanged. The optional 
 
 The full JSON backup preserves these fields. The research CSV intentionally omits them. The merge workflow preserves an existing local review, including its slot, and local view preferences. Do not infer a commitment from a bookmark, shortlist or interest rating. Starting preparation or recording an already-sent ask allocates a tile for older workflows. Older snapshots containing actual preparation or submissions display those records as legacy commitments.
 
-The board starts with the configured rejection target of numbered dotted slots. Committing occupies an unused slot without recording an attempt or rejection. Existing explicit slot numbers remain fixed; if an import contains duplicate slot numbers, the earliest recorded commitment (ID as a deterministic tie-break) gets the requested number and the others fill free slots. Release an unused commitment to return its square to dotted; keep historical tiles for actual preparation, submissions, and replacements. If commitments exceed the goal, show additional pages of up to 100 slots. Only explicit rejected submissions advance the rejection goal.
+The board starts with the configured ask goal of numbered dotted slots. Adding an ask to My challenge occupies an unused slot without recording a sent ask or response. Existing explicit slot numbers remain fixed; if an import contains duplicate slot numbers, the earliest recorded commitment (ID as a deterministic tie-break) gets the requested number and the others fill free slots. Release an unused commitment to return its square to dotted; keep historical tiles for actual preparation, submissions, and replacements. If commitments exceed the goal, show additional pages of up to 100 slots. Every recorded sent ask advances the participation goal, regardless of observed outcome. Rejection remains a separate outcome count; silence is not rejection. The historical config key `rejectionTarget` is retained for compatibility and is now displayed as Ask goal.
 
 Older strict v1 readers may reject the new optional fields. Do not overwrite a full backup or discard participant state to make it fit an older reader; use the updated application for full restore and the existing research-only CSV/JSON format for stewardship exchange. No data migration or external service is required for existing snapshots.
+
+The optional display configuration also supports `config.view: "carousel"` and `config.gridColumns: 0 | 2 | 3 | 4 | 5` (0 means responsive automatic columns). The synthetic `demo-` ID namespace is reserved for demo records; demo progress is displayed separately from real asks. Loading examples seeds a status board only if the demo collection has no prior preparation or submissions. No changes to existing research CSV columns.
