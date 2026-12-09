@@ -21,7 +21,30 @@ const opts=(values,value)=>values.map(v=>'<option value="'+e(v)+'"'+selected(v,v
 const custom=(options,value)=>Object.entries(options).map(([k,l])=>'<option value="'+e(k)+'"'+selected(k,value)+'>'+e(l)+'</option>').join('');
 const checked=b=>b?' checked':'';
 const date=v=>v?e(v):'Not specified';
-const tone=category=>'tone'+[...category].reduce((a,c)=>a+c.charCodeAt(0),0)%8;
+function themeFor(category){
+  const v=category.toLowerCase();
+  if(/space|science|explor|adventure|research/.test(v))return 1;
+  if(/fund|entrepren|grant|founder/.test(v))return 2;
+  if(/creative|art|film|literary/.test(v))return 3;
+  if(/civic|community|public service/.test(v))return 4;
+  if(/educat|career|teach|sport/.test(v))return 5;
+  if(/partner|access|mentor|product/.test(v))return 6;
+  if(/moonshot|wildcard/.test(v))return 7;
+  return 0;
+}
+const tone=category=>'tone'+themeFor(category);
+const artShapes=[
+  '<path d="M0 0h52L36 100H0zm240 0h-52l16 100h36z" fill="currentColor" opacity=".85"/><path d="M52 0h136l-39 94H91z" fill="#fff6db" opacity=".65"/><rect x="113" y="26" width="14" height="29" rx="7" fill="currentColor"/><path d="M108 43v5a12 12 0 0 0 24 0v-5m-12 17v26m-15 0h30" stroke="currentColor" stroke-width="3" fill="none"/>',
+  '<circle cx="120" cy="49" r="35" fill="#fff5dc" opacity=".8"/><circle cx="120" cy="49" r="22" fill="currentColor" opacity=".72"/><ellipse cx="120" cy="49" rx="65" ry="14" transform="rotate(-25 120 49)" fill="none" stroke="currentColor" stroke-width="2"/><path d="M35 24v16m-8-8h16m151 37v14m-7-7h14M180 12v10m-5-5h10" stroke="currentColor" stroke-width="2"/>',
+  '<circle cx="120" cy="50" r="42" fill="#f6ecd1"/><path d="M120 10l9 22 24-10-10 24 24 9-24 9 10 24-24-10-9 22-9-22-24 10 10-24-24-9 24-9-10-24 24 10z" fill="currentColor" opacity=".85"/><circle cx="120" cy="54" r="13" fill="#f5db83"/><path d="M120 44v20m5-17h-7a4 4 0 0 0 0 8h4a4 4 0 0 1 0 8h-7" fill="none" stroke="currentColor" stroke-width="2"/>',
+  '<path d="M61 17h89v67H61z" fill="#fff5e0" transform="rotate(-9 105 50)"/><path d="M79 21h89v67H79z" fill="#fff9ea" stroke="currentColor" stroke-width="2"/><path d="M96 38h54M96 49h42M96 60h36M96 71h24" stroke="currentColor" stroke-width="2"/><path d="M142 72l41-44 7 7-41 44-12 4z" fill="currentColor"/>',
+  '<path d="M54 44l66-30 66 30zM63 81h114v8H63z" fill="currentColor"/><path d="M80 47v33m26-33v33m28-33v33m26-33v33" stroke="currentColor" stroke-width="12"/><circle cx="120" cy="33" r="6" fill="#fff5d6"/>',
+  '<path d="M120 32Q91 15 57 25v49q36-10 63 12 27-22 63-12V25q-34-10-63 7z" fill="#fff8e6" stroke="currentColor" stroke-width="2"/><path d="M120 32v54M70 38l34 7M70 49l34 7m32-11 34-7m-34 18 34-7" stroke="currentColor" stroke-width="2"/>',
+  '<circle cx="101" cy="48" r="25" fill="none" stroke="currentColor" stroke-width="9"/><circle cx="139" cy="48" r="25" fill="none" stroke="currentColor" stroke-width="9"/><path d="M112 15h16m-8-8v16m-64 49h15m-7-7v14m116-52h16m-8-8v16" stroke="currentColor" stroke-width="2"/>',
+  '<path d="M120 11l11 27 29-11-11 29 27 11-29 7 2 22-29-14-29 14 2-22-29-7 27-11-11-29 29 11z" fill="#fff4d5"/><path d="M120 22l6 21 21-7-7 21 21 7-21 6 7 21-21-7-6 21-6-21-21 7 7-21-21-6 21-7-7-21 21 7z" fill="currentColor" opacity=".85"/>'
+];
+function categoryArt(category){return '<svg class="category-art" viewBox="0 0 240 100" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><circle cx="120" cy="50" r="47" fill="#fff8e5" opacity=".33"/>'+artShapes[themeFor(category)]+'</svg>';}
+
 const heading=(k,t,d)=>'<p class="eyebrow">'+e(k)+'</p><h1>'+e(t)+'</h1><p class="lede">'+e(d)+'</p>';
 const byId=id=>state.opportunities.find(o=>o.id===id);
 const currentConfig=()=>effectiveConfig(state.config);
@@ -102,7 +125,7 @@ function renderDashboard(){
   const upcoming=[...state.opportunities].filter(o=>!o.submission&&(o.preparation?.personalCutoff||'')>=dateLocal()).sort((a,b)=>a.preparation.personalCutoff.localeCompare(b.preparation.personalCutoff)).slice(0,3);
   const target=Math.min(c.rejectionTarget,100), n=Math.min(target,Math.floor(target*d.rejected/c.rejectionTarget));
   const metric=(n,t)=>'<div class="metric"><strong>'+n+'</strong><span>'+t+'</span></div>';
-  return '<div class="hero"><section class="panel warm">'+heading('Trailhead',c.title,'Try a small, honest ask. A yes is welcome. Unanswered is not a rejection.')+
+  return '<div class="hero"><section class="panel warm">'+heading('Your adventure',c.title,'A little less afraid of asking. A little more open to possibility.')+
     '<div class="actions"><button class="primary" data-action="to-atlas">Find an ask</button><button data-action="surprise">Surprise me</button></div></section>'+
     '<section class="panel"><p class="eyebrow">The challenge</p><h2>'+d.rejected+' of '+c.rejectionTarget+' rejections</h2>'+
     '<div class="progress" aria-hidden="true">'+Array.from({length:target},(_,i)=>'<i'+(i<n?' class="done"':'')+'></i>').join('')+'</div>'+
@@ -119,8 +142,8 @@ function renderDashboard(){
 }
 function renderAtlas(){
   const cats=[...new Set([...currentConfig().categories,...state.opportunities.map(o=>o.category)])].sort();
-  return heading('Discover','Opportunity Atlas','Browse five at a time. Choose the smallest ask you would actually want to make.')+
-    '<div class="panel"><div class="toolbar">'+
+  return '<section class="atlas-intro"><div>'+heading('Opportunity Atlas','What if you asked?','Discover something you would actually love to do. Five possibilities at a time.')+'</div><button class="primary surprise-button" data-action="surprise">✳ Surprise me</button></section>'+
+    '<div class="panel discovery-tools"><div class="toolbar">'+
     '<label>Search<input id="query" type="search" autocomplete="off" value="'+val(filters.query)+'"></label>'+
     '<label>View<select data-filter="bucket">'+custom({actionable:'Ready',all:'All opportunities',research:'Research & closed',shortlist:'Shortlisted',bookmarked:'Bookmarked',preparation:'In preparation',submissions:'Submitted',history:'Replaced'},filters.bucket)+'</select></label>'+
     '<label>Category<select data-filter="category"><option value="">All categories</option>'+opts(cats,filters.category)+'</select></label>'+
@@ -150,15 +173,25 @@ function renderRows(){
   pager.innerHTML=all.length?'<button data-action="previous" '+(page===0?'disabled':'')+'>Previous</button><span class="small" role="status">'+(page*pageSize+1)+'–'+(page*pageSize+shown.length)+' of '+all.length+'</span><button data-action="next" '+((page+1)*pageSize>=all.length?'disabled':'')+'>Next</button>':'';
 }
 function card(o){
-  const q=qualification(o,currentConfig().threshold), p=o.preparation??{};
-  return '<article class="card" data-id="'+e(o.id)+'"><header><span class="crumb '+tone(o.category)+'">'+e(o.category)+'</span><h2>'+e(o.title)+'</h2><p class="muted small">'+(o.id.startsWith('demo-')?'Synthetic · ':'')+e(o.organization)+'</p></header>'+
-  '<dl><dt>Ask</dt><dd>'+e(o.ask)+'</dd><dt>A yes means</dt><dd>'+e(o.outcome)+'</dd><dt>Prep</dt><dd>'+e(duration(o) ? duration(o)+' min':'Set explicitly')+'</dd>'+
-  '<dt>Eligibility</dt><dd data-card-qualification>'+e(assessment[q.status])+'</dd><dt>Availability</dt><dd>'+e(pretty(o.availability))+(o.deadline?' · '+date(o.deadline):'')+'</dd></dl>'+
-  (o.why?'<p class="why">'+e(o.why)+'</p>':'')+(p.status==='active'?'<p class="small"><strong>In preparation</strong></p>':'')+
-  (o.submission?'<p class="small"><strong>'+e(pretty(o.submission.outcome))+'</strong></p>':'')+
-  '<div class="actions"><button data-action="bookmark" aria-pressed="'+Boolean(o.review?.bookmarked)+'">'+(o.review?.bookmarked?'Bookmarked':'Bookmark')+'</button>'+
-  '<button data-action="shortlist" aria-pressed="'+(o.review?.disposition==='shortlisted')+'">'+(o.review?.disposition==='shortlisted'?'Shortlisted':'Shortlist')+'</button></div>'+
-  '<details data-opportunity><summary>Details &amp; preparation</summary><div class="details"></div></details></article>';
+  const q=qualification(o,currentConfig().threshold), p=o.preparation??{}, rating=o.review?.interest;
+  const scale=['Not for me','Low interest','Curious','Interested','Excited'];
+  const rates=scale.map((name,i)=>'<button type="button" data-action="rate-interest" data-value="'+(i+1)+'" aria-label="'+(i+1)+' — '+name+'" aria-pressed="'+(rating===i+1)+'" title="'+name+'">'+(i+1)+'</button>').join('');
+  return '<article class="card discovery-card" data-id="'+e(o.id)+'"><header class="opportunity-cover '+tone(o.category)+'">'+
+  '<div class="cover-top"><span class="category-label">'+e(o.category)+'</span><button type="button" class="cover-bookmark" data-action="bookmark" aria-pressed="'+Boolean(o.review?.bookmarked)+'">'+(o.review?.bookmarked?'Bookmarked':'Bookmark')+'</button></div>'+
+  categoryArt(o.category)+'<h2>'+e(o.title)+'</h2><p class="organization">'+(o.id.startsWith('demo-')?'Synthetic · ':'')+e(o.organization)+'</p></header>'+
+  '<div class="card-body"><p class="ask-copy">'+e(o.ask)+'</p><div class="yes-copy"><span class="eyebrow">Imagine a yes</span><p>'+e(o.outcome)+'</p></div>'+
+  (o.why?'<p class="why">'+e(o.why)+'</p>':'')+
+  '<div class="opportunity-facts"><span><b>Prep</b> '+e(duration(o)?duration(o)+' min':'Set explicitly')+'</span><span><b>Eligibility</b> <span data-card-qualification>'+e(assessment[q.status])+'</span></span><span><b>Availability</b> '+e(pretty(o.availability))+(o.deadline?' · '+date(o.deadline):'')+'</span></div>'+
+  (p.status==='active'?'<p class="small"><strong>In preparation</strong></p>':'')+(o.submission?'<p class="small"><strong>'+e(pretty(o.submission.outcome))+'</strong></p>':'')+
+  '<div class="quick-review"><div class="rating-heading"><span>Does this excite you?</span><span class="rating-caption" data-rating-caption>'+e(rating?scale[rating-1]:'Not rated')+'</span></div><div class="rating-row" role="group" aria-label="Interest rating">'+rates+'</div><p class="sr" data-quick-save role="status"></p></div>'+
+  '<div class="actions card-actions"><button class="primary" data-action="shortlist" aria-pressed="'+(o.review?.disposition==='shortlisted')+'">'+(o.review?.disposition==='shortlisted'?'Shortlisted':'Shortlist')+'</button></div>'+
+  '<details data-opportunity><summary>Explore details &amp; preparation</summary><div class="details"></div></details></div></article>';
+}
+function syncRating(row,value){
+  const labels=['Not for me','Low interest','Curious','Interested','Excited'];
+  for(const b of row.querySelectorAll('[data-action="rate-interest"]'))b.setAttribute('aria-pressed',String(Number(b.dataset.value)===value));
+  const caption=row.querySelector('[data-rating-caption]');if(caption)caption.textContent=value?labels[value-1]:'Not rated';
+  const dropdown=row.querySelector('[data-review="interest"]');if(dropdown)dropdown.value=value?String(value):'';
 }
 function draftFor(o){
   if(drafts.has(o.id))return drafts.get(o.id).value;
@@ -235,7 +268,7 @@ function renderJournal(){
     '<label>Editorial status<select name="status">'+opts(['draft','ready','published'],edit?.status??'draft')+'</select></label>'+
     '<label class="full">Reflection<textarea name="body" maxlength="12000" required>'+e(edit?.body||'')+'</textarea></label>'+
     '<div class="actions full"><button type="submit" class="primary">Save reflection</button><button type="button" data-action="cancel-journal">Cancel</button></div></form>';
-  return heading('Remember','Private journal','Record what surprised you, what you learned, and what you might try next. Changing visibility here does not publish anything.')+
+  return heading('The stories along the way','Failure Journal','The brave asks, the unexpected yeses, the things you learned. Your reflections stay private until you deliberately share them.')+
     (journalEditing?'<section class="panel"><h2>'+(edit?'Edit reflection':'Write a reflection')+'</h2>'+form+'</section>':'<div class="actions"><button class="primary" data-action="new-journal">New reflection</button><button data-action="export-journal">Export journal JSON</button></div>')+
     '<section class="panel"><h2>Entries</h2>'+(rows.length?'<ul class="plain">'+rows.map(j=>'<li><button class="subtle" data-action="open-journal" data-target="'+e(j.id)+'">'+e(j.title)+'</button><p class="small">'+e(j.createdAt.slice(0,10))+' · '+e(pretty(j.visibility))+' · '+e(pretty(j.status))+(j.opportunityId&&byId(j.opportunityId)?' · '+e(byId(j.opportunityId).title):'')+'</p></li>').join('')+'</ul>':'<p>No reflections yet.</p>')+'</section>';
 }
@@ -375,7 +408,7 @@ function download(body,mime,file){
 async function click(ev){
   const button=ev.target.closest('button[data-action]'); if(!button)return;
   const action=button.dataset.action, id=button.closest('[data-id]')?.dataset.id, o=id?byId(id):null;
-  if(!repo&&['demo','confirm-import','export-json','export-csv','export-journal','view-toggle','save-feedback','bookmark','shortlist','start-prep','timer','simplify','defer'].includes(action)){transient(storeFailure||'Local storage is unavailable.');return;}
+  if(!repo&&['rate-interest','demo','confirm-import','export-json','export-csv','export-journal','view-toggle','save-feedback','bookmark','shortlist','start-prep','timer','simplify','defer'].includes(action)){transient(storeFailure||'Local storage is unavailable.');return;}
   if(action==='to-atlas'){changeBucket('actionable');route('atlas');return;}
   if(action==='to-settings'){route('settings');return;}
   if(action==='open-row'){focusRow(button.dataset.target);return;}
@@ -423,6 +456,18 @@ async function click(ev){
     return;
   }
   if(!o)return;
+  if(action==='rate-interest'){
+    const value=Number(button.dataset.value);
+    if(!Number.isInteger(value)||value<1||value>5)return;
+    const review={...o.review,interest:value,updatedAt:now()};
+    const row=button.closest('[data-id]');
+    const saved=await saveOpportunity({...o,review},{announce:false});
+    if(saved&&row?.isConnected){
+      syncRating(row,value);
+      const note=row.querySelector('[data-quick-save]');if(note)note.textContent='Interest saved.';
+    }
+    return;
+  }
   if(action==='save-feedback'){await saveFeedback(o.id);return;}
   if(action==='bookmark'||action==='shortlist'){
     const review={...o.review,updatedAt:now()};
@@ -572,7 +617,7 @@ app.addEventListener('change',ev=>{
     if(!o)return;
     const review={...o.review,updatedAt:now()};
     if(el.value)review[el.dataset.review]=Number(el.value);else delete review[el.dataset.review];
-    void saveOpportunity({...o,review},{announce:false});
+    void saveOpportunity({...o,review},{announce:false}).then(ok=>{if(ok&&el.dataset.review==='interest'){const row=el.closest('[data-id]');if(row)syncRating(row,review.interest);}});
   }
 });
 app.addEventListener('input',ev=>{
