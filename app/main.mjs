@@ -130,14 +130,14 @@ function renderTrail(c,d){
   const start=trailPage*100+1,end=Math.min(total,start+99);
   const tiles=Array.from({length:end-start+1},(_,i)=>{
     const slot=start+i,o=bySlot.get(slot);
-    if(!o)return '<span class="trail-slot empty" aria-label="Slot '+slot+', not committed"><span>'+slot+'</span></span>';
+    if(!o)return '<span class="trail-slot empty" aria-hidden="true"><span>'+slot+'</span></span>';
     const status=trailheadStatus(o),label='Challenge '+slot+': '+o.title+' · '+o.category+' · '+trailLabels[status];
     return '<button type="button" class="trail-slot '+tone(o.category)+' status-'+status+'" data-action="open-row" data-target="'+e(o.id)+'" title="'+e(label)+'" aria-label="'+e(label)+'"><span class="slot-number">'+slot+'</span><span class="slot-mark" aria-hidden="true">'+e(trailMarks[status])+'</span></button>';
   }).join('');
   const legend=Object.entries(trailMarks).filter(([k])=>k!=='committed').map(([k,v])=>'<span><b aria-hidden="true">'+e(v)+'</b> '+e(trailLabels[k])+'</span>').join('');
   const categories=[...new Set(slots.map(x=>x.opportunity.category))].map(cat=>'<span><i class="'+tone(cat)+'" aria-hidden="true"></i>'+e(cat)+'</span>').join('');
   return '<section class="trail-board"><div class="trail-heading"><div><p class="eyebrow">The possibilities you chose</p><h2>Your Trailhead</h2><p class="muted">Every square is a challenge. Make it yours by committing to an ask.</p></div><div class="trail-count"><strong>'+d.committed+'</strong><span>committed</span></div></div>'+
-  '<div class="trail-grid" role="group" aria-label="Challenge slots '+start+' through '+end+'">'+tiles+'</div>'+
+  '<div class="trail-grid" role="group" aria-label="Challenge slots '+start+' through '+end+', '+d.committed+' committed overall">'+tiles+'</div>'+
   (pages>1?'<div class="pagination"><button data-action="trail-previous" '+(trailPage===0?'disabled':'')+'>Previous 100</button><span>'+start+'–'+end+' of '+total+'</span><button data-action="trail-next" '+(trailPage+1===pages?'disabled':'')+'>Next 100</button></div>':'')+
   '<div class="trail-key"><span><i class="empty-key" aria-hidden="true"></i> Not committed</span><span><i class="committed-key" aria-hidden="true"></i> Committed</span>'+legend+'</div>'+
   (categories?'<div class="trail-key category-key" aria-label="Category colors">'+categories+'</div>':'')+
@@ -179,7 +179,7 @@ function renderAtlas(){
     '</div><div class="actions"><label>Sort<select data-filter="sort">'+custom({review:'Original order',deadline:'Earliest cutoff',interest:'Highest interest',title:'Title'},filters.sort)+'</select></label>'+
     densityControls()+'<button type="button" class="subtle" data-action="reset-filters">Clear filters</button></div>'+
     '<details class="more-filters" '+(filters.interest||filters.effort||filters.eligibility?'open':'')+'><summary>More filters</summary><div class="form-grid">'+
-    '<label>Interest<select data-filter="interest">'+custom({'':'Any rating',unrated:'Not yet rated',1:'1 — Not for me',2:'2 — Low interest',3:'3 — Curious',4:'4 — Interested',5:'5 — Excited'},filters.interest)+'</select></label>'+
+    '<label>Interest<select data-filter="interest"><option value=""'+selected('',filters.interest)+'>Any rating</option>'+custom({1:'1 — Not for me',2:'2 — Low interest',3:'3 — Curious',4:'4 — Interested',5:'5 — Excited'},filters.interest)+'<option value="unrated"'+selected('unrated',filters.interest)+'>Not yet rated</option></select></label>'+
     '<label>Effort<select data-filter="effort">'+custom({'':'Any effort',micro:'Micro',small:'Small',medium:'Medium',large:'Large',special:'Special project'},filters.effort)+'</select></label>'+
     '<label>Eligibility<select data-filter="eligibility">'+custom({'':'Any assessment',qualified:'Qualified',credible_exception:'Credible route',undetermined:'Needs evidence',ineligible:'Not eligible'},filters.eligibility)+'</select></label></div></details>'+
     '<details id="new-opp"><summary>Add your own opportunity</summary>'+newOpportunityForm()+'</details></div>'+
@@ -239,7 +239,7 @@ function canRelease(o){
 function detail(o){
   const q=qualification(o,currentConfig().threshold), elig=o.review?.eligibility??o.eligibility, p=o.preparation??{};
   const k=o.review??{}, s=o.submission??null;
-  const facts={Description:o.description,Location:o.location,Mode:o.mode,Requirements:o.requirements,Cost:o.cost,Commitment:o.commitment,
+  const facts={Ask:o.ask,'A yes means':o.outcome,'Why it fits':o.why,Description:o.description,Location:o.location,Mode:o.mode,Requirements:o.requirements,Cost:o.cost,Commitment:o.commitment,
     'Starting idea':o.idea,'First step':o.firstAction,Authorship:o.authorship,'Verified on':o.verifiedAt};
   const factRows=Object.entries(facts).filter(([,v])=>v).map(([label,v])=>'<dt>'+e(label)+'</dt><dd>'+e(v)+'</dd>').join('');
   const sourceRows=(o.sources??[]).map(x=>'<li>'+dynamicLink(x.url,x.label||x.url)+(x.verifiedAt?' · '+e(x.verifiedAt):'')+(x.note?'<p class="small">'+e(x.note)+'</p>':'')+'</li>').join('');
@@ -547,7 +547,7 @@ async function click(ev){
     if(!usable(o)){transient('This opportunity needs verified availability and eligibility before starting preparation.');return;}
     if(!canStart(o,state.opportunities,state.config)){transient('The active ask limit is reached, or a special project needs an explicit budget.');return;}
     if(!budget){transient('Save an explicit budget before starting a special project.');return;}
-    await saveOpportunity({...o,review:commitmentReview(o,state.opportunities),preparation:{...p,budgetMinutes:budget,status:'active'}},{refresh:true});return;
+    await saveOpportunity({...o,review:commitmentReview(o,state.opportunities),preparation:{...p,effort:p.effort??'small',budgetMinutes:budget,status:'active'}},{refresh:true});return;
   }
   if(action==='timer'){
     if(p.status!=='active')return;
