@@ -3,7 +3,7 @@ export const results = ['pending','rejected','accepted','unanswered','withdrawn'
 export const milestones = ['shortlisted','finalist','invitation','connection','creative_work','lesson','other'];
 export const defaults = Object.freeze({
   title:'A hundred brave asks', rejectionTarget:100, threshold:80, categories:[],
-  activeLimit:3, specialLimit:1, weeklyCadence:1, budgets:{micro:15,small:30,medium:120,large:360}, theme:'system', view:'cards', cardSize:'medium'
+  activeLimit:3, specialLimit:1, weeklyCadence:1, budgets:{micro:15,small:30,medium:120,large:360}, theme:'system', view:'cards', cardSize:'medium', gridColumns:0
 });
 export const newId = () => globalThis.crypto.randomUUID();
 export const now = () => new Date().toISOString();
