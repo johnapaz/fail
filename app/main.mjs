@@ -114,6 +114,7 @@ function routeRead(){
   if(hash.startsWith('opportunity/')){try{fullId=decodeURIComponent(hash.slice(12));}catch{fullId='';}current='opportunity';}else if(tabs.includes(hash)){current=hash;fullId='';}
 }
 function render(){
+  hideBoardTip();
   routeRead();
   const c=currentConfig();
   document.documentElement.dataset.theme=c.theme;
@@ -259,7 +260,9 @@ function detail(o){
   const k=o.review??{}, s=o.submission??null;
   const facts={Ask:o.ask,'A yes means':o.outcome,'Why it fits':o.why,Description:o.description,Location:o.location,Mode:o.mode,Requirements:o.requirements,Cost:o.cost,Commitment:o.commitment,
     'Starting idea':o.idea,'First step':o.firstAction,Authorship:o.authorship,'Verified on':o.verifiedAt};
-  const factRows=Object.entries(facts).filter(([,v])=>v).map(([label,v])=>'<dt>'+e(label)+'</dt><dd>'+e(v)+'</dd>').join('');
+  const essential=['Cost','Commitment','Location','Mode','Requirements','Authorship'];
+  const factRows=Object.entries(facts).filter(([label,v])=>v&&essential.includes(label)).map(([label,v])=>'<dt>'+e(label)+'</dt><dd>'+e(v)+'</dd>').join('');
+  const extendedFacts=Object.entries(facts).filter(([label,v])=>v&&!essential.includes(label)&&!['Ask','A yes means','Why it fits'].includes(label)).map(([label,v])=>'<dt>'+e(label)+'</dt><dd>'+e(v)+'</dd>').join('');
   const sourceRows=(o.sources??[]).map(x=>'<li>'+dynamicLink(x.url,x.label||x.url)+(x.verifiedAt?' · '+e(x.verifiedAt):'')+(x.note?'<p class="small">'+e(x.note)+'</p>':'')+'</li>').join('');
   const criterionRows=(elig?.criteria??[]).map(c=>'<form data-form="criterion-edit" data-criterion="'+e(c.id)+'" class="form-grid">'+
     '<p class="full"><strong>'+e(c.label)+'</strong> · '+(c.required?'Mandatory':'Other')+'</p>'+
@@ -270,12 +273,12 @@ function detail(o){
   const ratingOptions=v=>'<option value="">Not rated</option>'+opts(['1','2','3','4','5'],String(v??''));
   const panel=(id,title,note='')=>'<details class="detail-panel" data-panel="'+id+'" name="opportunity-'+e(o.id)+'"><summary><span>'+title+'</span>'+(note?'<small>'+e(note)+'</small>':'')+'</summary><section class="content-section">';
   const close='</section></details>';
-  return panel('research','Research & fit',o.verifiedAt?'Verified '+o.verifiedAt:'Sources, requirements and fit')+(factRows?'<dl>'+factRows+'</dl>':'')+
+  return panel('research','Research & fit',o.verifiedAt?'Verified '+o.verifiedAt:'Sources, requirements and fit')+'<p class="overview-ask">'+e(o.ask)+'</p><p class="overview-outcome"><strong>If it works:</strong> '+e(o.outcome)+'</p>'+(o.why?'<p class="muted">'+e(o.why)+'</p>':'')+(factRows?'<dl>'+factRows+'</dl>':'')+
     (o.applicationUrl?'<p>'+dynamicLink(o.applicationUrl,'Official application or contact route')+'</p>':'')+
-    (sourceRows?'<ul aria-label="Research sources" class="plain">'+sourceRows+'</ul>':'')+
+    ((sourceRows||extendedFacts)?'<details data-subpanel="sources"><summary>Research notes & sources</summary>'+(extendedFacts?'<dl>'+extendedFacts+'</dl>':'')+(sourceRows?'<ul aria-label="Research sources" class="plain">'+sourceRows+'</ul>':'')+'</details>':'')+
     close+panel('feedback','Your review','Interest, stretch and feedback')+
-    '<div class="form-grid"><label>Interest<select data-review="interest">'+ratingOptions(k.interest)+'</select></label><label>Personal stretch<select data-review="stretch">'+ratingOptions(k.stretch)+'</select></label>'+
-    '<label class="full">Your feedback<textarea data-feedback maxlength="12000">'+e(draftFor(o))+'</textarea></label></div>'+
+    '<div class="form-grid"><label>Interest (optional)<select data-review="interest">'+ratingOptions(k.interest)+'</select></label><label>Personal stretch (optional)<select data-review="stretch">'+ratingOptions(k.stretch)+'</select></label>'+
+    '<label class="full">Notes or feedback (optional)<textarea data-feedback maxlength="12000">'+e(draftFor(o))+'</textarea></label></div>'+
     '<p class="small" data-save-status>'+((draftFor(o)!==(k.feedback??''))?'Local draft recovered. Type or press Save feedback.':'Feedback saves on this card only.')+'</p><button data-action="save-feedback">Save feedback</button>'+
     close+panel('qualification','Qualification',assessment[q.status])+'<p><strong>'+e(assessment[q.status])+'</strong> · '+e(q.reason)+(q.percent!==null?' ('+Math.floor(q.percent)+'%)':'')+'</p>'+
     '<p class="small">A missing mandatory criterion cannot be waived with an overall score. This evaluates recorded evidence, not a prediction of acceptance.</p>'+
@@ -402,7 +405,7 @@ function refreshCard(o){
   const old=document.querySelector('article.card[data-id="'+CSS.escape(o.id)+'"]');
   if(old){const t=document.createElement('template');t.innerHTML=card(o);old.replaceWith(t.content.firstElementChild);}
   if(current==='dashboard'){
-    const board=document.querySelector('.trail-board');if(board)board.outerHTML=renderTrail(currentConfig());
+    hideBoardTip();const board=document.querySelector('.trail-board');if(board)board.outerHTML=renderTrail(currentConfig());
   }
   const ws=document.querySelector('.opportunity-workspace[data-id="'+CSS.escape(o.id)+'"]');
   if(ws){
@@ -484,6 +487,7 @@ function renderStandalone(){
   const o=byId(fullId);return '<p><a href="#atlas">← Opportunity Atlas</a></p>'+(o?workspace(o,true):'<p>Opportunity not found.</p>');
 }
 function showOverlay(){
+  hideBoardTip();
   const existing=app.querySelector('#opportunity-dialog');if(existing){if(existing.open)existing.close();existing.remove();}
   const o=byId(overlayId);
   if(!o&&!toolDialog)return;
@@ -738,6 +742,29 @@ async function onSubmit(ev){
 }
 app.addEventListener('click',ev=>{if(ev.target.closest('[data-full-page]')){closeOverlay(false);return;}void click(ev);});
 app.addEventListener('submit',ev=>{void onSubmit(ev);});
+let boardTip=null,boardAnchor=null;
+function hideBoardTip(){
+  boardTip?.remove();boardTip=null;
+  if(boardAnchor)boardAnchor.removeAttribute('aria-describedby');
+  boardAnchor=null;
+}
+function showBoardTip(tile){
+  const o=byId(tile.dataset.target);if(!o)return;
+  hideBoardTip();
+  const q=qualification(o,currentConfig().threshold),status=trailheadStatus(o);
+  const tip=document.createElement('div');tip.className='trail-tooltip';tip.id='board-tooltip';tip.setAttribute('role','tooltip');
+  tip.innerHTML='<strong>'+e(o.title)+'</strong><span class="status-label status-'+status+'">'+e(trailMarks[status]||'•')+' '+e(trailLabels[status])+'</span><div class="tip-facts"><span title="Category">'+e(o.category)+'</span><span title="Prep time">'+ico('clock')+e(duration(o)?duration(o)+' min':'Not set')+'</span><span title="Eligibility">'+ico('check')+e(assessment[q.status])+'</span><span title="Availability">'+ico('calendar')+e(o.deadline||pretty(o.availability))+'</span>'+(o.review?.interest?'<span title="Interest">★ '+o.review.interest+'/5</span>':'')+'</div>';
+  document.body.append(tip);boardTip=tip;boardAnchor=tile;tile.setAttribute('aria-describedby',tip.id);
+  const r=tile.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  tip.style.left=Math.max(8,Math.min(r.left+(r.width-w)/2,innerWidth-w-8))+'px';
+  tip.style.top=(r.bottom+h+10<innerHeight?r.bottom+6:Math.max(8,r.top-h-6))+'px';
+}
+app.addEventListener('pointerover',ev=>{const tile=ev.target.closest?.('button.trail-slot');if(tile&&tile!==boardAnchor)showBoardTip(tile);});
+app.addEventListener('pointerout',ev=>{if(boardAnchor&&!boardAnchor.contains(ev.relatedTarget)&&boardAnchor!==document.activeElement)hideBoardTip();});
+app.addEventListener('focusin',ev=>{const tile=ev.target.closest?.('button.trail-slot');if(tile)showBoardTip(tile);});
+app.addEventListener('focusout',ev=>{if(boardAnchor&&!boardAnchor.contains(ev.relatedTarget))hideBoardTip();});
+window.addEventListener('scroll',hideBoardTip,{passive:true});
+window.addEventListener('resize',hideBoardTip);
 function loadDetails(d,o){
   if(!o||d.dataset.loaded)return;
   d.querySelector('.details').innerHTML=detail(o);d.dataset.loaded='true';
