@@ -189,3 +189,14 @@ h1{font-size:clamp(2.8rem,6.5vw,5.5rem);font-weight:500;letter-spacing:-.065em}
 @media(max-width:39rem){.cards,.cards.list .discovery-card{grid-template-columns:1fr}.cards.list .opportunity-cover{padding:1rem}.cards.list .category-art{display:none}.card-body{padding:1.1rem}.card .opportunity-cover{padding:1rem 1.15rem 1.3rem}.cover-top{flex-wrap:wrap}.hero .panel{padding:1.15rem}}
 @media(max-width:24rem){.hero .progress{grid-template-columns:repeat(10,minmax(0,1fr))}.mast nav a{padding-inline:.55rem}.rating-heading{flex-wrap:wrap}}
 @media(forced-colors:active){.rating-row button[aria-pressed=true]{outline:2px solid Highlight}.cover-bookmark[aria-pressed=true]{outline:2px solid Highlight}}
+
+.journal-edition{margin-top:2.5rem}
+.journal-edition>h2{font-weight:500;font-size:2rem;border-bottom:1px solid var(--edge);padding-bottom:.75rem}
+.journal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.journal-entry{padding:1.5rem;min-width:0;box-shadow:none;border-radius:1rem}
+.journal-entry h3{font-size:2rem;font-weight:500;letter-spacing:-.04em}
+.journal-excerpt{font-family:Georgia,serif;font-size:1.08rem;line-height:1.65;white-space:pre-wrap}
+.journal-empty{background:var(--tone3);color:#54364a;padding:2rem;border:0;box-shadow:none}
+.journal-empty .eyebrow{color:#54364a}
+.journal-empty h3{font-size:2rem;font-weight:500}
+@media(max-width:39rem){.journal-grid{grid-template-columns:1fr}.journal-entry,.journal-empty{padding:1.2rem}}
