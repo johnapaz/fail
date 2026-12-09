@@ -272,28 +272,28 @@ button.trail-slot:hover{outline:2px solid var(--focus);outline-offset:1px}
 .detail-panel .content-section dl{grid-template-columns:minmax(0,auto) minmax(0,1fr);font-size:.86rem}
 .detail-panel .content-section .form-grid{gap:.55rem}
 .detail-panel .content-section textarea{min-height:4rem}
-.cards.size-small:not(.list){grid-template-columns:repeat(3,minmax(0,1fr))}
-.size-small:not(.list) .opportunity-cover{padding:.65rem .8rem .8rem}
-.size-small:not(.list) .category-art{height:58px;margin:.1rem 0 .3rem}
-.size-small:not(.list) .opportunity-cover h2{font-size:clamp(1.25rem,2vw,1.65rem)}
-.size-small:not(.list) .organization{font-size:.75rem}
-.size-small:not(.list) .card-body{padding:.8rem}
-.size-small:not(.list) .card>details[data-opportunity]{padding-inline:.8rem}
-.size-small:not(.list) .ask-copy,.size-small:not(.list) .yes-copy p{font-size:.87rem}
-.size-small:not(.list) .why{font-size:.79rem}
-.size-small:not(.list) .category-label{font-size:.63rem}
-.size-small:not(.list) .cover-bookmark{font-size:.67rem}
-.size-small:not(.list) .rating-heading{font-size:.78rem;flex-wrap:wrap}
-.size-small:not(.list) .rating-caption{font-size:.69rem}
-.size-small:not(.list) .rating-row{gap:.22rem}
-.size-small:not(.list) .opportunity-facts>span{font-size:.69rem}
-.cards.size-medium:not(.list){grid-template-columns:repeat(2,minmax(0,1fr))}
-.cards.size-large:not(.list){grid-template-columns:1fr}
-.size-large:not(.list) .discovery-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr)}
-.size-large:not(.list) .opportunity-cover{padding:1.4rem}
-.size-large:not(.list) .category-art{height:clamp(110px,14vw,190px)}
-.size-large:not(.list) .opportunity-cover h2{font-size:clamp(1.7rem,3.8vw,3rem)}
-.size-large:not(.list) .card-body{padding:1.4rem}
+.cards.size-small:not(.list):not(.mode-cards){grid-template-columns:repeat(3,minmax(0,1fr))}
+.size-small:not(.list):not(.mode-cards) .opportunity-cover{padding:.65rem .8rem .8rem}
+.size-small:not(.list):not(.mode-cards) .category-art{height:58px;margin:.1rem 0 .3rem}
+.size-small:not(.list):not(.mode-cards) .opportunity-cover h2{font-size:clamp(1.25rem,2vw,1.65rem)}
+.size-small:not(.list):not(.mode-cards) .organization{font-size:.75rem}
+.size-small:not(.list):not(.mode-cards) .card-body{padding:.8rem}
+.size-small:not(.list):not(.mode-cards) .card>details[data-opportunity]{padding-inline:.8rem}
+.size-small:not(.list):not(.mode-cards) .ask-copy,.size-small:not(.list):not(.mode-cards) .yes-copy p{font-size:.87rem}
+.size-small:not(.list):not(.mode-cards) .why{font-size:.79rem}
+.size-small:not(.list):not(.mode-cards) .category-label{font-size:.63rem}
+.size-small:not(.list):not(.mode-cards) .cover-bookmark{font-size:.67rem}
+.size-small:not(.list):not(.mode-cards) .rating-heading{font-size:.78rem;flex-wrap:wrap}
+.size-small:not(.list):not(.mode-cards) .rating-caption{font-size:.69rem}
+.size-small:not(.list):not(.mode-cards) .rating-row{gap:.22rem}
+.size-small:not(.list):not(.mode-cards) .opportunity-facts>span{font-size:.69rem}
+.cards.size-medium:not(.list):not(.mode-cards){grid-template-columns:repeat(2,minmax(0,1fr))}
+.cards.size-large:not(.list):not(.mode-cards){grid-template-columns:1fr}
+.size-large:not(.list):not(.mode-cards) .discovery-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr)}
+.size-large:not(.list):not(.mode-cards) .opportunity-cover{padding:1.4rem}
+.size-large:not(.list):not(.mode-cards) .category-art{height:clamp(110px,14vw,190px)}
+.size-large:not(.list):not(.mode-cards) .opportunity-cover h2{font-size:clamp(1.7rem,3.8vw,3rem)}
+.size-large:not(.list):not(.mode-cards) .card-body{padding:1.4rem}
 .cards.list{grid-template-columns:1fr}
 .cards.list .discovery-card{grid-template-columns:minmax(0,.85fr) minmax(0,1.8fr)}
 .cards.list .opportunity-cover{padding:.9rem 1rem;justify-content:center}
@@ -306,13 +306,13 @@ button.trail-slot:hover{outline:2px solid var(--focus);outline-offset:1px}
 .cards.list .rating-row{margin:0}
 .cards.list .card-actions{justify-content:end}
 .cards.list .card-actions button,.cards.list .commit-label{flex:0 1 11rem}
-.cards.list .ask-copy,.cards.list .why,.size-small:not(.list) .ask-copy,.size-small:not(.list) .why,.size-small:not(.list) .yes-copy p,.size-medium:not(.list) .ask-copy,.size-medium:not(.list) .yes-copy p,.size-medium:not(.list) .why{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.size-medium:not(.list) .ask-copy,.size-medium:not(.list) .yes-copy p{-webkit-line-clamp:4}
+.cards.list .ask-copy,.cards.list .why,.size-small:not(.list):not(.mode-cards) .ask-copy,.size-small:not(.list):not(.mode-cards) .why,.size-small:not(.list):not(.mode-cards) .yes-copy p,.size-medium:not(.list):not(.mode-cards) .ask-copy,.size-medium:not(.list):not(.mode-cards) .yes-copy p,.size-medium:not(.list):not(.mode-cards) .why{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.size-medium:not(.list):not(.mode-cards) .ask-copy,.size-medium:not(.list):not(.mode-cards) .yes-copy p{-webkit-line-clamp:4}
 .cards.list .yes-copy p{font-size:.9rem}
 .cards.list .why{-webkit-line-clamp:2}
-@media(max-width:64rem){.cards.size-small:not(.list){grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:48rem){.discovery-tools .more-filters .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cards.list .quick-review{display:block}.cards.list .rating-row{margin-top:.3rem}.size-large:not(.list) .discovery-card{grid-template-columns:1fr}}
-@media(max-width:39rem){.cards.size-small:not(.list),.cards.size-medium:not(.list),.cards.list .discovery-card{grid-template-columns:1fr}.trail-heading{gap:.5rem}.trail-board{padding:.85rem}.trail-grid{gap:4px}.trail-slot{border-radius:4px}.trail-slot .slot-mark{font-size:1rem}.cards.list .card-actions{justify-content:stretch}.cards.list .card-actions button,.cards.list .commit-label{flex:1}.detail-panel>summary{flex-wrap:wrap}.detail-panel>summary small{flex-basis:auto}.density-control button{padding-inline:.65rem}}
+@media(max-width:64rem){.cards.size-small:not(.list):not(.mode-cards){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:48rem){.discovery-tools .more-filters .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cards.list .quick-review{display:block}.cards.list .rating-row{margin-top:.3rem}.size-large:not(.list):not(.mode-cards) .discovery-card{grid-template-columns:1fr}}
+@media(max-width:39rem){.cards.size-small:not(.list):not(.mode-cards),.cards.size-medium:not(.list):not(.mode-cards),.cards.list .discovery-card{grid-template-columns:1fr}.trail-heading{gap:.5rem}.trail-board{padding:.85rem}.trail-grid{gap:4px}.trail-slot{border-radius:4px}.trail-slot .slot-mark{font-size:1rem}.cards.list .card-actions{justify-content:stretch}.cards.list .card-actions button,.cards.list .commit-label{flex:1}.detail-panel>summary{flex-wrap:wrap}.detail-panel>summary small{flex-basis:auto}.density-control button{padding-inline:.65rem}}
 @media(max-width:24rem){.trail-grid{gap:3px}.trail-slot .slot-number{font-size:.56rem}.trail-slot .slot-mark{font-size:.75rem}.trail-heading h2{font-size:1.65rem}.density-control{width:100%;justify-content:space-between}.density-control button{flex:1;padding-inline:.3rem}.discovery-tools .more-filters .form-grid{grid-template-columns:1fr}}
 @media(forced-colors:active){button.trail-slot{border:2px solid ButtonText}.trail-slot.empty{border:1px dotted GrayText}.density-control button[aria-pressed=true]{outline:2px solid Highlight}}
 
@@ -504,3 +504,18 @@ main>#app>.opportunity-workspace{max-width:64rem;margin:auto;border:1px solid va
 @media(max-width:60rem){.cards.mode-cards{--cols:2!important}.trail-grid{grid-template-columns:repeat(20,minmax(0,1fr))}.cards.mode-list .card-body{grid-template-columns:1fr;grid-template-rows:auto auto auto}.cards.mode-list .opportunity-facts,.cards.mode-list .card-meta{grid-column:1;grid-row:auto}.cards.mode-list .card-meta{display:none}}
 @media(max-width:39rem){main{padding:.6rem}.cards.mode-cards{--cols:1!important}.cards.mode-cards.size-small:not(.columns-2):not(.columns-3):not(.columns-4):not(.columns-5){--cols:1!important}.cards.mode-list .discovery-card{grid-template-columns:1fr}.cards.mode-list .opportunity-cover{padding:.3rem .55rem}.cards.mode-list .card-body{padding:.3rem .55rem}.cards.mode-list .cover-top{min-height:24px}.cards.mode-list .card-icons .icon-button{width:28px;height:28px;min-height:28px}.cards.mode-list .yes-copy{display:none}.trail-grid{grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}.trail-slot .slot-number{font-size:.62rem}.trail-slot .slot-mark{font-size:.9rem}.opportunity-dialog{width:calc(100vw - .6rem);max-height:calc(100dvh - .6rem)}.opportunity-dialog .opportunity-workspace{max-height:calc(100dvh - .8rem)}.workspace-header,.workspace-summary,.workspace-content,.workspace-footer,.workspace-tabs{padding-inline:.75rem}.workspace-header h2{font-size:1.45rem}.workspace-actions .icon-button{width:32px;height:32px;min-height:32px}.workspace-tabs button{font-size:.75rem;padding-inline:.45rem}.workspace-content dl{display:block}.workspace-content dt{margin-top:.45rem}.workspace-content .form-grid{grid-template-columns:1fr}.atlas-toolbar .density-control{width:auto}.atlas-toolbar .density-control button{padding-inline:.45rem}.atlas-toolbar .search-control{flex-basis:calc(100% - 50px)}}
 @media(forced-colors:active){.icon-button[aria-pressed=true],.workspace-tabs button[aria-pressed=true]{outline:2px solid Highlight}.trail-slot.status-accepted{border:2px solid ButtonText}}
+
+.cards.mode-cards{grid-auto-rows:1fr}
+.cards.mode-cards .opportunity-cover{flex:none}
+.cards.mode-cards .card .opportunity-cover h2{min-height:2.26em}
+.cards.mode-cards .card .opportunity-facts{min-height:2.15em;align-content:start}
+.cards.mode-cards .card-body{min-height:8.5rem}
+.cards.mode-cards .card-open::after,.cards.mode-list .card-open::after,.cards.mode-carousel .card-open::after{content:none}
+.discovery-card{cursor:pointer}
+.discovery-card:hover{border-color:var(--muted)}
+.overview-ask{font-size:1.05rem;font-weight:650;margin-bottom:.55rem}
+.overview-outcome{padding:.6rem .75rem;background:var(--warm);border-radius:.45rem}
+.workspace-content form details.full{grid-column:1/-1}
+.workspace-content form details.full .form-grid{padding:.2rem 0 .6rem}
+@media(min-width:76rem){.trail-grid{grid-template-columns:repeat(50,minmax(0,1fr));gap:3px}.trail-slot .slot-number{font-size:.5rem}.trail-slot .slot-mark{font-size:.8rem}.trail-slot.status-committed .slot-number{font-size:.67rem}}
+@media(max-width:39rem){.cards.mode-cards{grid-auto-rows:auto}.cards.mode-cards .opportunity-cover h2{min-height:0}.cards.mode-cards .ask-copy,.cards.mode-cards .yes-copy{min-height:0}}
