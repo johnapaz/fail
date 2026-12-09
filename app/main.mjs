@@ -348,7 +348,8 @@ function rowErrors(o){const {history,...rest}=o;return validate({schemaVersion:1
 function track(write){
   pending.add(write);write.finally(()=>pending.delete(write)).catch(()=>{});return write;
 }
-async function saveOpportunity(o,{refresh=false,announce=true,clearDraft=''}={}){
+async function saveOpportunity(o,{refresh=false,announce=true,clearDraft='',rollbackOnFailure=false}={}){
+  const previous=byId(o.id);
   o={...o,updatedAt:now()};const errors=rowErrors(o);
   if(errors.length){transient(errors[0]);return false;}
   toUpdate(o);
@@ -359,9 +360,10 @@ async function saveOpportunity(o,{refresh=false,announce=true,clearDraft=''}={})
     clearFormDraft(clearDraft);
     if(saveIds.get(o.id)===seq)saveNotice(o,'Saved on this device.');
     if(announce)ui('Saved on this device.');
-    if(refresh)refreshCard(o);
+    if(refresh)refreshCard(byId(o.id)??o);
     return true;
   }catch(err){
+    if(rollbackOnFailure&&previous&&saveIds.get(o.id)===seq){toUpdate(previous);if(refresh)refreshCard(previous);}
     saveNotice(o,'Local save failed. Keep this page open and try again.');
     transient('Local save failed. Your current edits are still on this page. '+String(err?.message??''));
     return false;
@@ -537,13 +539,13 @@ async function click(ev){
   if(action==='commit'){
     if(isCommitted(o)||!usable(o))return;
     const review=commitmentReview(o,state.opportunities);
-    if(await saveOpportunity({...o,review},{refresh:true}))transient('Challenge #'+review.challengeSlot+' is yours. No preparation has started.');
+    if(await saveOpportunity({...o,review},{refresh:true,rollbackOnFailure:true}))transient('Challenge #'+review.challengeSlot+' is yours. No preparation has started.');
     return;
   }
   if(action==='release-commitment'){
     if(!canRelease(o))return;
     const review={...o.review,updatedAt:now()};delete review.committedAt;delete review.challengeSlot;
-    if(await saveOpportunity({...o,review},{refresh:true}))transient('Unused commitment released. Your review is preserved.');
+    if(await saveOpportunity({...o,review},{refresh:true,rollbackOnFailure:true}))transient('Unused commitment released. Your review is preserved.');
     return;
   }
   if(action==='save-feedback'){await saveFeedback(o.id);return;}
@@ -559,7 +561,7 @@ async function click(ev){
     if(!usable(o)){transient('This opportunity needs verified availability and eligibility before starting preparation.');return;}
     if(!canStart(o,state.opportunities,state.config)){transient('The active ask limit is reached, or a special project needs an explicit budget.');return;}
     if(!budget){transient('Save an explicit budget before starting a special project.');return;}
-    await saveOpportunity({...o,review:commitmentReview(o,state.opportunities),preparation:{...p,effort:p.effort??'small',budgetMinutes:budget,status:'active'}},{refresh:true});return;
+    await saveOpportunity({...o,review:commitmentReview(o,state.opportunities),preparation:{...p,effort:p.effort??'small',budgetMinutes:budget,status:'active'}},{refresh:true,rollbackOnFailure:true});return;
   }
   if(action==='timer'){
     if(p.status!=='active')return;
@@ -677,7 +679,7 @@ async function onSubmit(ev){
     catch{transient('The replacement could not be saved.');}
     return;
   }else return;
-  await saveOpportunity(next,{refresh:true,clearDraft:kind==='prepare'?draftKey(form):''});
+  await saveOpportunity(next,{refresh:true,clearDraft:kind==='prepare'?draftKey(form):'',rollbackOnFailure:kind==='submission'});
 }
 app.addEventListener('click',ev=>{void click(ev);});
 app.addEventListener('submit',ev=>{void onSubmit(ev);});
