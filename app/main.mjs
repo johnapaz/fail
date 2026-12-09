@@ -1,4 +1,4 @@
-import {createValidator,effectiveConfig,dashboard,filterRows,qualification,isActionable,canStart,elapsed,stopped,mergeImport,safeUrl,availability,results,milestones,newId,now} from './domain.mjs';
+import {createValidator,effectiveConfig,dashboard,filterRows,qualification,isActionable,canStart,isCommitted,trailheadSlots,commitmentReview,trailheadStatus,elapsed,stopped,mergeImport,safeUrl,availability,results,milestones,newId,now} from './domain.mjs';
 import {openStore} from './store.mjs';
 import {sampleRows} from './fixtures.mjs';
 import {fromCsv,toCsv} from './csv.mjs';
@@ -10,7 +10,8 @@ const names={pending:'Pending',rejected:'Explicit rejection',accepted:'Accepted'
 const pageSize=5;
 const empty={schemaVersion:1,profile:{},config:{},opportunities:[],journal:[]};
 let state=structuredClone(empty), repo, validate, current='dashboard', page=0, proposedImport=null, journalEditing='', storeFailure='', busy=false;
-let filters={query:'',bucket:'actionable',category:'',availability:'',sort:'review'};
+const defaultFilters=()=>({query:'',bucket:'actionable',category:'',availability:'',sort:'review',interest:'',effort:'',eligibility:''});
+let filters=defaultFilters(), trailPage=0;
 const drafts=new Map(), formDrafts=new Map(), saveIds=new Map(), pending=new Set();
 
 const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -119,17 +120,37 @@ function render(){
   if(current==='journal')restoreFormDraft(document.querySelector('form[data-form="journal"]'));
   updateClocks();
 }
+const trailLabels={committed:'Committed',preparing:'Preparing',pending:'Sent · awaiting response',accepted:'Accepted',rejected:'Rejected',unanswered:'Unanswered',withdrawn:'Withdrawn',replaced:'Replaced',deferred:'Deferred'};
+const trailMarks={committed:'',preparing:'…',pending:'→',accepted:'✓',rejected:'×',unanswered:'?',withdrawn:'–',replaced:'↺',deferred:'Ⅱ'};
+function renderTrail(c,d){
+  const slots=trailheadSlots(state.opportunities), bySlot=new Map(slots.map(x=>[x.slot,x.opportunity]));
+  const total=Math.max(c.rejectionTarget,slots.at(-1)?.slot??0);
+  const pages=Math.max(1,Math.ceil(total/100));
+  trailPage=Math.min(Math.max(0,trailPage),pages-1);
+  const start=trailPage*100+1,end=Math.min(total,start+99);
+  const tiles=Array.from({length:end-start+1},(_,i)=>{
+    const slot=start+i,o=bySlot.get(slot);
+    if(!o)return '<span class="trail-slot empty" aria-label="Slot '+slot+', not committed"><span>'+slot+'</span></span>';
+    const status=trailheadStatus(o),label='Challenge '+slot+': '+o.title+' · '+o.category+' · '+trailLabels[status];
+    return '<button type="button" class="trail-slot '+tone(o.category)+' status-'+status+'" data-action="open-row" data-target="'+e(o.id)+'" title="'+e(label)+'" aria-label="'+e(label)+'"><span class="slot-number">'+slot+'</span><span class="slot-mark" aria-hidden="true">'+e(trailMarks[status])+'</span></button>';
+  }).join('');
+  const legend=Object.entries(trailMarks).filter(([k])=>k!=='committed').map(([k,v])=>'<span><b aria-hidden="true">'+e(v)+'</b> '+e(trailLabels[k])+'</span>').join('');
+  const categories=[...new Set(slots.map(x=>x.opportunity.category))].map(cat=>'<span><i class="'+tone(cat)+'" aria-hidden="true"></i>'+e(cat)+'</span>').join('');
+  return '<section class="trail-board"><div class="trail-heading"><div><p class="eyebrow">The possibilities you chose</p><h2>Your Trailhead</h2><p class="muted">Every square is a challenge. Make it yours by committing to an ask.</p></div><div class="trail-count"><strong>'+d.committed+'</strong><span>committed</span></div></div>'+
+  '<div class="trail-grid" role="group" aria-label="Challenge slots '+start+' through '+end+'">'+tiles+'</div>'+
+  (pages>1?'<div class="pagination"><button data-action="trail-previous" '+(trailPage===0?'disabled':'')+'>Previous 100</button><span>'+start+'–'+end+' of '+total+'</span><button data-action="trail-next" '+(trailPage+1===pages?'disabled':'')+'>Next 100</button></div>':'')+
+  '<div class="trail-key"><span><i class="empty-key" aria-hidden="true"></i> Not committed</span><span><i class="committed-key" aria-hidden="true"></i> Committed</span>'+legend+'</div>'+
+  (categories?'<div class="trail-key category-key" aria-label="Category colors">'+categories+'</div>':'')+
+  '<p class="trail-note">'+d.rejected+' of '+c.rejectionTarget+' explicit rejections · '+d.accepted+' yeses · '+d.attempts+' asks sent. A yes is a win, not a setback.</p></section>';
+}
 function renderDashboard(){
   const c=currentConfig(), d=dashboard(state.opportunities,c);
   const active=[...d.active].sort((a,b)=>(a.preparation.personalCutoff||'9999').localeCompare(b.preparation.personalCutoff||'9999'));
   const upcoming=[...state.opportunities].filter(o=>!o.submission&&(o.preparation?.personalCutoff||'')>=dateLocal()).sort((a,b)=>a.preparation.personalCutoff.localeCompare(b.preparation.personalCutoff)).slice(0,3);
-  const target=Math.min(c.rejectionTarget,100), n=Math.min(target,Math.floor(target*d.rejected/c.rejectionTarget));
   const metric=(n,t)=>'<div class="metric"><strong>'+n+'</strong><span>'+t+'</span></div>';
   return '<div class="hero"><section class="panel warm">'+heading('Your adventure',c.title,'A little less afraid of asking. A little more open to possibility.')+
     '<div class="actions"><button class="primary" data-action="to-atlas">Find an ask</button><button data-action="surprise">Surprise me</button></div></section>'+
-    '<section class="panel"><p class="eyebrow">The challenge</p><h2>'+d.rejected+' of '+c.rejectionTarget+' rejections</h2>'+
-    '<div class="progress" aria-hidden="true">'+Array.from({length:target},(_,i)=>'<i'+(i<n?' class="done"':'')+'></i>').join('')+'</div>'+
-    '<p class="small">Only explicit rejections fill the trail. A win still counts as a win.</p></section></div>'+
+    '</div>'+renderTrail(c,d)+
     '<section class="panel"><h2>What you tried</h2><div class="metric-grid">'+metric(d.attempts,'Attempts')+metric(d.accepted,'Yeses')+metric(d.pending,'Pending')+metric(d.unanswered,'Unanswered')+metric(d.withdrawn,'Withdrawn')+metric(d.achievements.length,'Other wins')+metric(d.actionable,'Ready to explore')+metric(formatTime(d.invested),'Time invested')+'</div>'+
     (d.achievements.length?'<ul class="plain">'+d.achievements.slice(-5).reverse().map(a=>'<li>'+e(pretty(a.type))+': '+e(a.label)+'</li>').join('')+'</ul>':'')+'</section>'+
     '<div class="grid"><section class="panel"><h2>Next small steps</h2><p class="muted small">Your weekly rhythm: '+c.weeklyCadence+' '+(c.weeklyCadence===1?'ask':'asks')+'.</p>'+
@@ -140,18 +161,29 @@ function renderDashboard(){
     '<button data-action="new-journal">Write a reflection</button></section></div>'+
     (!state.opportunities.length?'<section class="panel"><h2>Start with your work, or a demo</h2><p>Enter one real ask, import your private Atlas export, or load synthetic opportunities to explore.</p><div class="actions"><button data-action="to-atlas">Add an opportunity</button><button data-action="to-settings">Import or try synthetic data</button></div></section>':'');
 }
+function densityControls(){
+  const c=currentConfig(),active=c.view==='list'?'list':c.cardSize;
+  return '<div class="density-control" role="group" aria-label="Opportunity card size">'+[['small','Small'],['medium','Medium'],['large','Large'],['list','List']].map(([v,label])=>'<button type="button" data-action="card-size" data-value="'+v+'" aria-pressed="'+(active===v)+'">'+label+'</button>').join('')+'</div>';
+}
+function atlasClass(){
+  const c=currentConfig();return 'cards size-'+c.cardSize+(c.view==='list'?' list':'');
+}
 function renderAtlas(){
   const cats=[...new Set([...currentConfig().categories,...state.opportunities.map(o=>o.category)])].sort();
   return '<section class="atlas-intro"><div>'+heading('Opportunity Atlas','What if you asked?','Discover something you would actually love to do. Five possibilities at a time.')+'</div><button class="primary surprise-button" data-action="surprise">✳ Surprise me</button></section>'+
     '<div class="panel discovery-tools"><div class="toolbar">'+
     '<label>Search<input id="query" type="search" autocomplete="off" value="'+val(filters.query)+'"></label>'+
-    '<label>View<select data-filter="bucket">'+custom({actionable:'Ready',all:'All opportunities',research:'Research & closed',shortlist:'Shortlisted',bookmarked:'Bookmarked',preparation:'In preparation',submissions:'Submitted',history:'Replaced'},filters.bucket)+'</select></label>'+
+    '<label>View<select data-filter="bucket">'+custom({actionable:'Ready',all:'All opportunities',research:'Research & closed',committed:'Committed',shortlist:'Shortlisted',bookmarked:'Bookmarked',preparation:'In preparation',submissions:'Submitted',history:'Replaced'},filters.bucket)+'</select></label>'+
     '<label>Category<select data-filter="category"><option value="">All categories</option>'+opts(cats,filters.category)+'</select></label>'+
     '<label>Availability<select data-filter="availability"><option value="">All availability</option>'+opts(availability,filters.availability)+'</select></label>'+
     '</div><div class="actions"><label>Sort<select data-filter="sort">'+custom({review:'Original order',deadline:'Earliest cutoff',interest:'Highest interest',title:'Title'},filters.sort)+'</select></label>'+
-    '<button data-action="view-toggle">'+(currentConfig().view==='cards'?'Use list layout':'Use card layout')+'</button></div>'+
+    densityControls()+'<button type="button" class="subtle" data-action="reset-filters">Clear filters</button></div>'+
+    '<details class="more-filters" '+(filters.interest||filters.effort||filters.eligibility?'open':'')+'><summary>More filters</summary><div class="form-grid">'+
+    '<label>Interest<select data-filter="interest">'+custom({'':'Any rating',unrated:'Not yet rated',1:'1 — Not for me',2:'2 — Low interest',3:'3 — Curious',4:'4 — Interested',5:'5 — Excited'},filters.interest)+'</select></label>'+
+    '<label>Effort<select data-filter="effort">'+custom({'':'Any effort',micro:'Micro',small:'Small',medium:'Medium',large:'Large',special:'Special project'},filters.effort)+'</select></label>'+
+    '<label>Eligibility<select data-filter="eligibility">'+custom({'':'Any assessment',qualified:'Qualified',credible_exception:'Credible route',undetermined:'Needs evidence',ineligible:'Not eligible'},filters.eligibility)+'</select></label></div></details>'+
     '<details id="new-opp"><summary>Add your own opportunity</summary>'+newOpportunityForm()+'</details></div>'+
-    '<div id="atlas-results" class="cards '+(currentConfig().view==='list'?'list':'')+'"></div><div id="pager" class="pagination"></div>';
+    '<div id="atlas-results" class="'+atlasClass()+'"></div><div id="pager" class="pagination"></div>';
 }
 function newOpportunityForm(){
   return '<form data-form="new-opportunity" class="form-grid content-section">'+
@@ -175,6 +207,7 @@ function renderRows(){
 function card(o){
   const q=qualification(o,currentConfig().threshold), p=o.preparation??{}, rating=o.review?.interest;
   const scale=['Not for me','Low interest','Curious','Interested','Excited'];
+  const committed=isCommitted(o), slot=committed?trailheadSlots(state.opportunities).find(x=>x.opportunity.id===o.id)?.slot:null;
   const rates=scale.map((name,i)=>'<button type="button" data-action="rate-interest" data-value="'+(i+1)+'" aria-label="'+(i+1)+' — '+name+'" aria-pressed="'+(rating===i+1)+'" title="'+name+'">'+(i+1)+'</button>').join('');
   return '<article class="card discovery-card" data-id="'+e(o.id)+'"><header class="opportunity-cover '+tone(o.category)+'">'+
   '<div class="cover-top"><span class="category-label">'+e(o.category)+'</span><button type="button" class="cover-bookmark" data-action="bookmark" aria-pressed="'+Boolean(o.review?.bookmarked)+'">'+(o.review?.bookmarked?'Bookmarked':'Bookmark')+'</button></div>'+
@@ -184,8 +217,9 @@ function card(o){
   '<div class="opportunity-facts"><span><b>Prep</b> '+e(duration(o)?duration(o)+' min':'Set explicitly')+'</span><span><b>Eligibility</b> <span data-card-qualification>'+e(assessment[q.status])+'</span></span><span><b>Availability</b> '+e(pretty(o.availability))+(o.deadline?' · '+date(o.deadline):'')+'</span></div>'+
   (p.status==='active'?'<p class="small"><strong>In preparation</strong></p>':'')+(o.submission?'<p class="small"><strong>'+e(pretty(o.submission.outcome))+'</strong></p>':'')+
   '<div class="quick-review"><div class="rating-heading"><span>Does this excite you?</span><span class="rating-caption" data-rating-caption>'+e(rating?scale[rating-1]:'Not rated')+'</span></div><div class="rating-row" role="group" aria-label="Interest rating">'+rates+'</div><p class="sr" data-quick-save role="status"></p></div>'+
-  '<div class="actions card-actions"><button class="primary" data-action="shortlist" aria-pressed="'+(o.review?.disposition==='shortlisted')+'">'+(o.review?.disposition==='shortlisted'?'Shortlisted':'Shortlist')+'</button></div>'+
-  '<details data-opportunity><summary>Explore details &amp; preparation</summary><div class="details"></div></details></div></article>';
+  '<div class="actions card-actions"><button class="secondary-action" data-action="shortlist" aria-pressed="'+(o.review?.disposition==='shortlisted')+'">'+(o.review?.disposition==='shortlisted'?'Shortlisted':'Shortlist')+'</button>'+
+  (committed?'<span class="commit-label">✓ Challenge #'+slot+'</span>':'<button class="primary" data-action="commit" '+(!usable(o)?'disabled title="Verify eligibility and availability first"':'')+'>Commit</button>')+'</div></div>'+
+  '<details data-opportunity><summary>Explore details &amp; preparation</summary><div class="details"></div></details></article>';
 }
 function syncRating(row,value){
   const labels=['Not for me','Low interest','Curious','Interested','Excited'];
@@ -385,7 +419,7 @@ async function flushDrafts(){
   const saved=await Promise.all([...drafts.keys()].map(saveFeedback));
   if(saved.includes(false))throw new Error('Resolve unsaved feedback before changing the workspace.');
 }
-function changeBucket(bucket){filters={...filters,bucket,query:'',category:'',availability:''};page=0;}
+function changeBucket(bucket){filters={...defaultFilters(),bucket,sort:filters.sort};page=0;}
 function focusRow(id){
   const item=byId(id);if(!item)return;
   changeBucket('all');page=Math.floor(visibleRows().findIndex(o=>o.id===id)/pageSize);
@@ -408,10 +442,12 @@ function download(body,mime,file){
 async function click(ev){
   const button=ev.target.closest('button[data-action]'); if(!button)return;
   const action=button.dataset.action, id=button.closest('[data-id]')?.dataset.id, o=id?byId(id):null;
-  if(!repo&&['rate-interest','demo','confirm-import','export-json','export-csv','export-journal','view-toggle','save-feedback','bookmark','shortlist','start-prep','timer','simplify','defer'].includes(action)){transient(storeFailure||'Local storage is unavailable.');return;}
+  if(!repo&&['commit','release-commitment','card-size','rate-interest','demo','confirm-import','export-json','export-csv','export-journal','view-toggle','save-feedback','bookmark','shortlist','start-prep','timer','simplify','defer'].includes(action)){transient(storeFailure||'Local storage is unavailable.');return;}
   if(action==='to-atlas'){changeBucket('actionable');route('atlas');return;}
   if(action==='to-settings'){route('settings');return;}
   if(action==='open-row'){focusRow(button.dataset.target);return;}
+  if(action==='trail-previous'||action==='trail-next'){trailPage+=action==='trail-next'?1:-1;render();document.querySelector('.trail-board')?.scrollIntoView({block:'start'});return;}
+  if(action==='reset-filters'){filters={...defaultFilters(),bucket:'all'};page=0;render();document.querySelector('#query')?.focus();return;}
   if(action==='previous'||action==='next'){
     page+=action==='next'?1:-1;renderRows();
     document.querySelector('#atlas-results article h2')?.setAttribute('tabindex','-1');
@@ -423,9 +459,15 @@ async function click(ev){
     if(!candidates.length){transient('No actionable unsubmitted entries available.');return;}
     focusRow(candidates[Math.floor(Math.random()*candidates.length)].id);return;
   }
-  if(action==='view-toggle'){
-    const view=currentConfig().view==='cards'?'list':'cards';
-    try{const next={...state,config:{...state.config,view}};await track(repo.writeMeta(next));state.config=next.config;render();document.querySelector('[data-action="view-toggle"]')?.focus();}catch(err){transient('Could not save layout.');}
+  if(action==='card-size'){
+    const size=button.dataset.value;
+    if(!['small','medium','large','list'].includes(size))return;
+    const config={...state.config,view:size==='list'?'list':'cards',cardSize:size==='list'?currentConfig().cardSize:size};
+    try{
+      await track(repo.writeMeta({...state,config}));state.config=config;
+      const out=document.querySelector('#atlas-results');if(out)out.className=atlasClass();
+      for(const b of document.querySelectorAll('[data-action="card-size"]'))b.setAttribute('aria-pressed',String(b.dataset.value===size));
+    }catch(err){transient('Could not save layout.');}
     return;
   }
   if(action==='new-journal'||action==='open-journal'){
@@ -468,6 +510,18 @@ async function click(ev){
     }
     return;
   }
+  if(action==='commit'){
+    if(isCommitted(o)||!usable(o))return;
+    const review=commitmentReview(o,state.opportunities);
+    if(await saveOpportunity({...o,review},{refresh:true}))transient('Challenge #'+review.challengeSlot+' is yours. No preparation has started.');
+    return;
+  }
+  if(action==='release-commitment'){
+    if(!o.review?.committedAt||o.submission||o.history?.length||o.preparation?.elapsedSeconds||o.preparation?.runningSince||['active','simplified','deferred','finished'].includes(o.preparation?.status))return;
+    const review={...o.review,updatedAt:now()};delete review.committedAt;delete review.challengeSlot;
+    if(await saveOpportunity({...o,review},{refresh:true}))transient('Unused commitment released. Your review is preserved.');
+    return;
+  }
   if(action==='save-feedback'){await saveFeedback(o.id);return;}
   if(action==='bookmark'||action==='shortlist'){
     const review={...o.review,updatedAt:now()};
@@ -481,7 +535,7 @@ async function click(ev){
     if(!usable(o)){transient('This opportunity needs verified availability and eligibility before starting preparation.');return;}
     if(!canStart(o,state.opportunities,state.config)){transient('The active ask limit is reached, or a special project needs an explicit budget.');return;}
     if(!budget){transient('Save an explicit budget before starting a special project.');return;}
-    await saveOpportunity({...o,preparation:{...p,budgetMinutes:budget,status:'active'}},{refresh:true});return;
+    await saveOpportunity({...o,review:commitmentReview(o,state.opportunities),preparation:{...p,budgetMinutes:budget,status:'active'}},{refresh:true});return;
   }
   if(action==='timer'){
     if(p.status!=='active')return;
@@ -579,6 +633,7 @@ async function onSubmit(ev){
     next.preparation={...p,budgetMinutes:minutes,extensions:[...(p.extensions??[]),{at:now(),fromMinutes:budget,toMinutes:minutes,reason:valTrim('reason')}]};
   }else if(kind==='submission'){
     if(o.submission||field('confirmed')!=='yes')return;
+    next.review=commitmentReview(o,state.opportunities);
     next.submission={submittedAt:now(),outcome:'pending',achievements:[]};
     next.preparation={...stopped(o.preparation),status:'finished'};
   }else if(kind==='outcome'){
