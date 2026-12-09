@@ -149,7 +149,7 @@ function renderAtlas(){
     '<label>Category<select data-filter="category"><option value="">All categories</option>'+opts(cats,filters.category)+'</select></label>'+
     '<label>Availability<select data-filter="availability"><option value="">All availability</option>'+opts(availability,filters.availability)+'</select></label>'+
     '</div><div class="actions"><label>Sort<select data-filter="sort">'+custom({review:'Original order',deadline:'Earliest cutoff',interest:'Highest interest',title:'Title'},filters.sort)+'</select></label>'+
-    '<button data-action="view-toggle">'+(currentConfig().view==='cards'?'Use list layout':'Use card layout')+'</button><button data-action="surprise">Surprise me</button></div>'+
+    '<button data-action="view-toggle">'+(currentConfig().view==='cards'?'Use list layout':'Use card layout')+'</button></div>'+
     '<details id="new-opp"><summary>Add your own opportunity</summary>'+newOpportunityForm()+'</details></div>'+
     '<div id="atlas-results" class="cards '+(currentConfig().view==='list'?'list':'')+'"></div><div id="pager" class="pagination"></div>';
 }
@@ -270,7 +270,7 @@ function renderJournal(){
     '<div class="actions full"><button type="submit" class="primary">Save reflection</button><button type="button" data-action="cancel-journal">Cancel</button></div></form>';
   return heading('The stories along the way','Failure Journal','The brave asks, the unexpected yeses, the things you learned. Your reflections stay private until you deliberately share them.')+
     (journalEditing?'<section class="panel"><h2>'+(edit?'Edit reflection':'Write a reflection')+'</h2>'+form+'</section>':'<div class="actions"><button class="primary" data-action="new-journal">New reflection</button><button data-action="export-journal">Export journal JSON</button></div>')+
-    '<section class="panel"><h2>Entries</h2>'+(rows.length?'<ul class="plain">'+rows.map(j=>'<li><button class="subtle" data-action="open-journal" data-target="'+e(j.id)+'">'+e(j.title)+'</button><p class="small">'+e(j.createdAt.slice(0,10))+' · '+e(pretty(j.visibility))+' · '+e(pretty(j.status))+(j.opportunityId&&byId(j.opportunityId)?' · '+e(byId(j.opportunityId).title):'')+'</p></li>').join('')+'</ul>':'<p>No reflections yet.</p>')+'</section>';
+    '<section class="journal-edition"><h2>Field notes</h2>'+(rows.length?'<div class="journal-grid">'+rows.map(j=>'<article class="panel journal-entry"><p class="eyebrow">'+e(j.createdAt.slice(0,10))+' · '+e(pretty(j.visibility))+'</p><h3>'+e(j.title)+'</h3><p class="journal-excerpt">'+e((j.body||'').length>280?(j.body||'').slice(0,280)+'…':j.body||'')+'</p><p class="small muted">'+e(pretty(j.status))+(j.opportunityId&&byId(j.opportunityId)?' · '+e(byId(j.opportunityId).title):'')+'</p><button class="subtle" data-action="open-journal" data-target="'+e(j.id)+'">Read or edit reflection →</button></article>').join('')+'</div>':'<div class="panel journal-empty"><p class="eyebrow">Page one</p><h3>Every ask has a story.</h3><p>What did you almost talk yourself out of? What surprised you? Start wherever you are.</p></div>')+'</section>';
 }
 function renderSettings(){
   const c=currentConfig(), p=state.profile??{};
@@ -463,7 +463,7 @@ async function click(ev){
     const row=button.closest('[data-id]');
     const saved=await saveOpportunity({...o,review},{announce:false});
     if(saved&&row?.isConnected){
-      syncRating(row,value);
+      syncRating(row,byId(o.id)?.review?.interest);
       const note=row.querySelector('[data-quick-save]');if(note)note.textContent='Interest saved.';
     }
     return;
@@ -617,7 +617,7 @@ app.addEventListener('change',ev=>{
     if(!o)return;
     const review={...o.review,updatedAt:now()};
     if(el.value)review[el.dataset.review]=Number(el.value);else delete review[el.dataset.review];
-    void saveOpportunity({...o,review},{announce:false}).then(ok=>{if(ok&&el.dataset.review==='interest'){const row=el.closest('[data-id]');if(row)syncRating(row,review.interest);}});
+    void saveOpportunity({...o,review},{announce:false}).then(ok=>{if(ok&&el.dataset.review==='interest'){const row=el.closest('[data-id]');if(row)syncRating(row,byId(o.id)?.review?.interest);}});
   }
 });
 app.addEventListener('input',ev=>{
