@@ -132,7 +132,7 @@ function renderTrail(c,d){
     const slot=start+i,o=bySlot.get(slot);
     if(!o)return '<span class="trail-slot empty" aria-hidden="true"><span>'+slot+'</span></span>';
     const status=trailheadStatus(o),label='Challenge '+slot+': '+o.title+' · '+o.category+' · '+trailLabels[status];
-    return '<button type="button" class="trail-slot '+tone(o.category)+' status-'+status+'" data-action="open-row" data-target="'+e(o.id)+'" title="'+e(label)+'" aria-label="'+e(label)+'"><span class="slot-number">'+slot+'</span><span class="slot-mark" aria-hidden="true">'+e(trailMarks[status])+'</span></button>';
+    return '<button type="button" class="trail-slot '+tone(o.category)+' status-'+status+'" data-action="open-row" data-target="'+e(o.id)+'" data-panel-target="'+(status==='replaced'?'history':o.submission?'outcome':'preparation')+'" title="'+e(label)+'" aria-label="'+e(label)+'"><span class="slot-number">'+slot+'</span><span class="slot-mark" aria-hidden="true">'+e(trailMarks[status])+'</span></button>';
   }).join('');
   const legend=Object.entries(trailMarks).filter(([k])=>k!=='committed').map(([k,v])=>'<span><b aria-hidden="true">'+e(v)+'</b> '+e(trailLabels[k])+'</span>').join('');
   const categories=[...new Set(slots.map(x=>x.opportunity.category))].map(cat=>'<span><i class="'+tone(cat)+'" aria-hidden="true"></i>'+e(cat)+'</span>').join('');
@@ -145,6 +145,7 @@ function renderTrail(c,d){
 }
 function renderDashboard(){
   const c=currentConfig(), d=dashboard(state.opportunities,c);
+  const queued=trailheadSlots(state.opportunities).map(x=>x.opportunity).filter(o=>trailheadStatus(o)==='committed');
   const active=[...d.active].sort((a,b)=>(a.preparation.personalCutoff||'9999').localeCompare(b.preparation.personalCutoff||'9999'));
   const upcoming=[...state.opportunities].filter(o=>!o.submission&&(o.preparation?.personalCutoff||'')>=dateLocal()).sort((a,b)=>a.preparation.personalCutoff.localeCompare(b.preparation.personalCutoff)).slice(0,3);
   const metric=(n,t)=>'<div class="metric"><strong>'+n+'</strong><span>'+t+'</span></div>';
@@ -154,7 +155,8 @@ function renderDashboard(){
     '<section class="panel"><h2>What you tried</h2><div class="metric-grid">'+metric(d.attempts,'Attempts')+metric(d.accepted,'Yeses')+metric(d.pending,'Pending')+metric(d.unanswered,'Unanswered')+metric(d.withdrawn,'Withdrawn')+metric(d.achievements.length,'Other wins')+metric(d.actionable,'Ready to explore')+metric(formatTime(d.invested),'Time invested')+'</div>'+
     (d.achievements.length?'<ul class="plain">'+d.achievements.slice(-5).reverse().map(a=>'<li>'+e(pretty(a.type))+': '+e(a.label)+'</li>').join('')+'</ul>':'')+'</section>'+
     '<div class="grid"><section class="panel"><h2>Next small steps</h2><p class="muted small">Your weekly rhythm: '+c.weeklyCadence+' '+(c.weeklyCadence===1?'ask':'asks')+'.</p>'+
-    (active.length?'<ul class="plain">'+active.slice(0,5).map(o=>'<li><button class="subtle" data-action="open-row" data-target="'+e(o.id)+'">'+e(o.title)+'</button><p class="small">'+e(o.firstAction||o.preparation?.minimum||'Decide the smallest viable ask.')+'</p></li>').join('')+'</ul>':'<p>No active preparation. Choose an opportunity and set a timebox before starting.</p>')+
+    (active.length?'<h3>In preparation</h3><ul class="plain">'+active.slice(0,5).map(o=>'<li><button class="subtle" data-action="open-row" data-target="'+e(o.id)+'" data-panel-target="preparation">'+e(o.title)+'</button><p class="small">'+e(o.firstAction||o.preparation?.minimum||'Decide the smallest viable ask.')+'</p></li>').join('')+'</ul>':'<p>No active preparation. Your time is still yours.</p>')+
+    (queued.length?'<h3>Committed, ready when you are</h3><ul class="plain">'+queued.slice(0,3).map(o=>'<li><button class="subtle" data-action="open-row" data-target="'+e(o.id)+'" data-panel-target="preparation">'+e(o.title)+'</button><p class="small">'+e(o.firstAction||o.preparation?.minimum||'Choose a small first step.')+'</p></li>').join('')+'</ul>':'')+
     (upcoming.length?'<h3>Personal cutoffs</h3><ul>'+upcoming.map(o=>'<li>'+e(o.title)+' · '+date(o.preparation.personalCutoff)+'</li>').join('')+'</ul>':'')+'</section>'+
     '<section class="panel"><h2>Recent reflections</h2>'+
     (state.journal.length?'<ul class="plain">'+[...state.journal].sort((a,b)=>(b.updatedAt||b.createdAt).localeCompare(a.updatedAt||a.createdAt)).slice(0,3).map(j=>'<li><button class="subtle" data-action="open-journal" data-target="'+e(j.id)+'">'+e(j.title)+'</button></li>').join('')+'</ul>':'<p>Capture what you learned whenever you want. Entries stay private.</p>')+
@@ -234,7 +236,7 @@ function draftFor(o){
   return o.review?.feedback??'';
 }
 function canRelease(o){
-  return Boolean(o.review?.committedAt&&!o.submission&&!o.history?.length&&!o.preparation?.elapsedSeconds&&!o.preparation?.runningSince&&!['active','simplified','deferred','finished'].includes(o.preparation?.status));
+  return Boolean((o.review?.committedAt||o.review?.challengeSlot)&&!o.submission&&!o.history?.length&&!o.preparation?.elapsedSeconds&&!o.preparation?.runningSince&&!['active','simplified','deferred','finished'].includes(o.preparation?.status));
 }
 function detail(o){
   const q=qualification(o,currentConfig().threshold), elig=o.review?.eligibility??o.eligibility, p=o.preparation??{};
@@ -261,7 +263,8 @@ function detail(o){
     '<p class="small" data-save-status>'+((draftFor(o)!==(k.feedback??''))?'Local draft recovered. Type or press Save feedback.':'Feedback saves on this card only.')+'</p><button data-action="save-feedback">Save feedback</button>'+
     close+panel('qualification','Qualification',assessment[q.status])+'<p><strong>'+e(assessment[q.status])+'</strong> · '+e(q.reason)+(q.percent!==null?' ('+Math.floor(q.percent)+'%)':'')+'</p>'+
     '<p class="small">A missing mandatory criterion cannot be waived with an overall score. This evaluates recorded evidence, not a prediction of acceptance.</p>'+
-    (criterionRows?'<div>'+criterionRows+'</div>':'')+
+    (elig?.criteria?.length?'<ul class="plain">'+elig.criteria.map(c=>'<li><strong>'+e(c.label)+'</strong> · '+(c.required?'Mandatory':'Other')+' · '+e(pretty(c.status))+(c.evidence?'<p class="small">'+e(c.evidence)+'</p>':'')+'</li>').join('')+'</ul>':'')+
+    (criterionRows?'<details data-subpanel="criteria-edit"><summary>Edit recorded evidence</summary>'+criterionRows+'</details>':'')+
     '<details><summary>Add a criterion or discretionary rationale</summary>'+
     '<form data-form="criterion" class="form-grid"><label>Criterion<input name="label" maxlength="240" required></label>'+
     '<label>Status<select name="status">'+opts(['unknown','met','unmet','not_applicable'],'unknown')+'</select></label>'+
@@ -270,6 +273,10 @@ function detail(o){
     '<form data-form="qualification" class="form-grid"><label>Assessment kind<select name="kind">'+opts(['formal','discretionary'],elig?.kind??'formal')+'</select></label>'+
     '<label>Evidence or exception basis<input name="reason" maxlength="4000" value="'+val(elig?.kind==='discretionary'?elig.plausibility:elig?.exceptionReason)+'"></label><button type="submit">Save assessment basis</button></form></details>'+close+
     panel('preparation','Make the ask',(duration(o)?duration(o)+' min':'Set a timebox')+' · '+pretty(p.status??'inactive'))+'<p class="small">Decide what’s enough before you start. Saving preparation does not record a submission.</p>'+
+    (p.minimum||o.firstAction?'<div class="prep-intent"><p class="eyebrow">Smallest meaningful ask</p><p>'+e(p.minimum||o.firstAction)+'</p></div>':'')+
+    ((p.steps??[]).length?'<ol class="prep-steps">'+p.steps.map(step=>'<li>'+e(step)+'</li>').join('')+'</ol>':'')+
+    (p.doneDefinition?'<p class="small"><strong>Enough:</strong> '+e(p.doneDefinition)+'</p>':'')+
+    (p.personalCutoff?'<p class="small"><strong>Your cutoff:</strong> '+date(p.personalCutoff)+'</p>':'')+
     '<details data-subpanel="prepare-edit"><summary>Adjust preparation plan</summary><form data-form="prepare" class="form-grid"><label>Effort<select name="effort">'+opts(['micro','small','medium','large','special'],p.effort??'small')+'</select></label>'+
     '<label>Explicit budget (minutes)<input name="budgetMinutes" type="number" min="1" max="10080" value="'+val(p.budgetMinutes)+'" placeholder="Use default"></label>'+
     '<label>Personal cutoff<input name="personalCutoff" type="date" value="'+val(p.personalCutoff)+'"></label>'+
@@ -432,14 +439,19 @@ async function flushDrafts(){
   if(saved.includes(false))throw new Error('Resolve unsaved feedback before changing the workspace.');
 }
 function changeBucket(bucket){filters={...defaultFilters(),bucket,sort:filters.sort};page=0;}
-function focusRow(id){
+function focusRow(id,panelId){
   const item=byId(id);if(!item)return;
   changeBucket('all');page=Math.floor(visibleRows().findIndex(o=>o.id===id)/pageSize);
   current='atlas';
   if(location.hash!=='#atlas')history.replaceState(null,'','#atlas');
   render();
   const el=document.querySelector('[data-id="'+CSS.escape(id)+'"] details[data-opportunity]');
-  if(el){el.open=true;el.querySelector('summary').focus();el.closest('article').scrollIntoView({block:'nearest'});}
+  if(el){
+    el.open=true;
+    if(panelId){loadDetails(el,item);const section=el.querySelector('[data-panel="'+CSS.escape(panelId)+'"]');if(section)section.open=true;}
+    (el.querySelector('[data-panel][open]>summary')??el.querySelector('summary'))?.focus({preventScroll:true});
+    el.closest('article').scrollIntoView({block:'nearest'});
+  }
 }
 function saveAnnotationFast(o,key){
   const btn=document.querySelector('[data-id="'+CSS.escape(o.id)+'"] [data-action="'+key+'"]');
@@ -457,7 +469,7 @@ async function click(ev){
   if(!repo&&['commit','release-commitment','card-size','rate-interest','demo','confirm-import','export-json','export-csv','export-journal','view-toggle','save-feedback','bookmark','shortlist','start-prep','timer','simplify','defer'].includes(action)){transient(storeFailure||'Local storage is unavailable.');return;}
   if(action==='to-atlas'){changeBucket('actionable');route('atlas');return;}
   if(action==='to-settings'){route('settings');return;}
-  if(action==='open-row'){focusRow(button.dataset.target);return;}
+  if(action==='open-row'){focusRow(button.dataset.target,button.dataset.panelTarget);return;}
   if(action==='trail-previous'||action==='trail-next'){trailPage+=action==='trail-next'?1:-1;render();document.querySelector('.trail-board')?.scrollIntoView({block:'start'});return;}
   if(action==='reset-filters'){filters={...defaultFilters(),bucket:'all'};page=0;render();document.querySelector('#query')?.focus();return;}
   if(action==='previous'||action==='next'){
@@ -669,11 +681,15 @@ async function onSubmit(ev){
 }
 app.addEventListener('click',ev=>{void click(ev);});
 app.addEventListener('submit',ev=>{void onSubmit(ev);});
+function loadDetails(d,o){
+  if(!o||d.dataset.loaded)return;
+  d.querySelector('.details').innerHTML=detail(o);d.dataset.loaded='true';
+  restoreFormDraft(d.querySelector('form[data-form="prepare"]'));updateClocks();
+}
 app.addEventListener('toggle',ev=>{
   const d=ev.target;
   if(!d.matches?.('details[data-opportunity]')||!d.open||d.dataset.loaded)return;
-  const o=byId(d.closest('[data-id]')?.dataset.id);
-  if(o){d.querySelector('.details').innerHTML=detail(o);d.dataset.loaded='true';restoreFormDraft(d.querySelector('form[data-form="prepare"]'));updateClocks();}
+  loadDetails(d,byId(d.closest('[data-id]')?.dataset.id));
 },true);
 app.addEventListener('change',ev=>{
   const el=ev.target;
