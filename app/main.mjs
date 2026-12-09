@@ -1,6 +1,6 @@
 import {createValidator,effectiveConfig,dashboard,filterRows,qualification,isActionable,canStart,isCommitted,trailheadSlots,commitmentReview,trailheadStatus,elapsed,stopped,mergeImport,safeUrl,availability,results,milestones,newId,now} from './domain.mjs';
 import {openStore} from './store.mjs';
-import {sampleRows} from './fixtures.mjs';
+import {sampleRows,seedDemoProgress} from './fixtures.mjs';
 import {fromCsv,toCsv} from './csv.mjs';
 
 const app=document.querySelector('#app'), live=document.querySelector('#live');
@@ -32,10 +32,10 @@ function themeFor(category){
   const v=category.toLowerCase();
   if(/space|science|explor|adventure|research/.test(v))return 1;
   if(/fund|entrepren|grant|founder/.test(v))return 2;
-  if(/creative|art|film|literary/.test(v))return 3;
+  if(/partner|access|mentor|product/.test(v))return 6;
+  if(/creative|\bart\b|\barts\b|film|literary/.test(v))return 3;
   if(/civic|community|public service/.test(v))return 4;
   if(/educat|career|teach|sport/.test(v))return 5;
-  if(/partner|access|mentor|product/.test(v))return 6;
   if(/moonshot|wildcard/.test(v))return 7;
   return 0;
 }
@@ -62,7 +62,7 @@ const refreshDraftKey=id=>'fail.feedback.draft.'+id;
 const localFormKey=(kind,id)=>'fail.form.draft.'+kind+':'+id;
 function draftKey(form){
   if(!form)return '';
-  if(form.dataset.form==='prepare')return localFormKey('prepare',form.closest('[data-id]')?.dataset.id??'');
+  if(['prepare','criterion','criterion-edit','qualification','outcome','achievement','replacement','extend','edit-opportunity'].includes(form.dataset.form))return localFormKey(form.dataset.form,(form.closest('[data-id]')?.dataset.id??'')+ (form.dataset.criterion?':'+form.dataset.criterion:''));
   if(form.dataset.form==='new-opportunity')return localFormKey('new-opportunity','new');
   if(form.dataset.form==='journal'&&journalEditing)return localFormKey('journal',journalEditing);
   return '';
@@ -97,7 +97,7 @@ const dynamicLink=(u,label)=>safeUrl(u)?'<a href="'+e(safeUrl(u))+'" target="_bl
 const dateLocal=()=>new Intl.DateTimeFormat('sv-SE').format(new Date());
 function ui(message){live.textContent=''; requestAnimationFrame(()=>{live.textContent=message;});}
 function saveNotice(o,message){const t=statusArea(o); if(t)t.textContent=message;}
-function transient(message){const el=document.querySelector('#screen-status');if(el)el.textContent=message;ui(message);}
+function transient(message){const el=document.querySelector('#opportunity-dialog [data-overlay-status]')??document.querySelector('#screen-status');if(el)el.textContent=message;ui(message);}
 function formatTime(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=s%60;return h?h+' h '+m+' min':m+' min '+sec+' sec';}
 function cleanNumber(v,fallback){const n=Number(v);return Number.isInteger(n)&&n>0?n:fallback;}
 function readLines(s){return String(s||'').split('\n').map(x=>x.trim()).filter(Boolean).slice(0,30);}
@@ -111,7 +111,7 @@ function route(tab){
 }
 function routeRead(){
   const hash=location.hash.slice(1);
-  if(hash.startsWith('opportunity/')){fullId=decodeURIComponent(hash.slice(12));current='opportunity';}else if(tabs.includes(hash)){current=hash;fullId='';}
+  if(hash.startsWith('opportunity/')){try{fullId=decodeURIComponent(hash.slice(12));}catch{fullId='';}current='opportunity';}else if(tabs.includes(hash)){current=hash;fullId='';}
 }
 function render(){
   routeRead();
@@ -162,7 +162,7 @@ function renderDashboard(){
   const active=[...d.active].sort((a,b)=>(a.preparation.personalCutoff||'9999').localeCompare(b.preparation.personalCutoff||'9999'));
   const upcoming=[...rows].filter(o=>!o.submission&&(o.preparation?.personalCutoff||'')>=dateLocal()).sort((a,b)=>a.preparation.personalCutoff.localeCompare(b.preparation.personalCutoff)).slice(0,3);
   const metric=(n,t)=>'<div class="metric"><strong>'+n+'</strong><span>'+t+'</span></div>';
-  return '<div class="hero"><section class="panel warm"><div class="hero-copy">'+heading('Your adventure',c.title,'A little less afraid of asking. A little more open to possibility.')+'</div>'+
+  return '<div class="hero"><section class="panel warm"><div class="hero-copy">'+heading('My challenge',c.title,'Put yourself out there, one ask at a time.')+'</div>'+
     '<div class="actions"><button class="primary" data-action="to-atlas">Find an ask</button><button data-action="surprise">Surprise me</button></div></section>'+
     '</div>'+renderTrail(c,d)+
     '<section class="panel"><h2>What you tried</h2><div class="metric-grid">'+metric(d.attempts,'Asks sent')+metric(d.accepted,'Accepted')+metric(d.rejected,'Rejected')+metric(d.pending,'Awaiting response')+'</div>'+
@@ -213,11 +213,10 @@ function filterSummary(){
 }
 function newOpportunityForm(){
   return '<form data-form="new-opportunity" class="form-grid content-section">'+
-  '<label>Title<input name="title" maxlength="240" required></label><label>Organization or recipient<input name="organization" maxlength="240" required></label>'+
-  '<label>Category<input name="category" maxlength="240" required></label><label>Availability<select name="availability">'+opts(availability,'unverified')+'</select></label>'+
-  '<label class="full">What would you actually ask for?<textarea name="ask" maxlength="12000" required></textarea></label>'+
-  '<label class="full">What would a yes mean?<textarea name="outcome" maxlength="12000" required></textarea></label>'+
-  '<label>Application deadline<input name="deadline" type="date"></label><label>Official link<input name="applicationUrl" type="url" placeholder="https://…"></label>'+
+  '<label class="full">Opportunity title<input name="title" maxlength="240" required></label>'+
+  '<label class="full">What would you ask for?<textarea name="ask" maxlength="12000" required></textarea></label>'+
+  '<label class="full">What would a yes mean? (optional)<textarea name="outcome" maxlength="12000"></textarea></label>'+
+  '<details class="full"><summary>Optional details</summary><div class="form-grid"><label>Organization or recipient<input name="organization" maxlength="240"></label><label>Category<input name="category" maxlength="240"></label><label>Availability<select name="availability">'+opts(availability,'unverified')+'</select></label><label>Application deadline<input name="deadline" type="date"></label><label class="full">Official link<input name="applicationUrl" type="url" placeholder="https://…"></label></div></details>'+
   '<button class="primary" type="submit">Add opportunity</button></form>';
 }
 function visibleRows(){return filterRows(state.opportunities,{...filters,threshold:currentConfig().threshold});}
@@ -243,7 +242,8 @@ function card(o,knownSlot){
 function syncRating(row,value){
   const labels=['Not for me','Low interest','Curious','Interested','Excited'];
   for(const b of row.querySelectorAll('[data-action="rate-interest"]'))b.setAttribute('aria-pressed',String(Number(b.dataset.value)===value));
-  const caption=row.querySelector('[data-rating-caption]');if(caption)caption.textContent=value?labels[value-1]:'Not rated';
+  const caption=row.querySelector('[data-rating-caption]');if(caption)caption.textContent=value?'Interest '+value+'/5':'Unrated';
+  for(const el of document.querySelectorAll('article.card[data-id="'+CSS.escape(row.dataset.id)+'"] [data-rating-caption]'))el.textContent=value?'Interest '+value+'/5':'Unrated';
   const dropdown=row.querySelector('[data-review="interest"]');if(dropdown)dropdown.value=value?String(value):'';
 }
 function draftFor(o){
@@ -314,7 +314,7 @@ function detail(o){
       ((s.achievements??[]).length?'<ul class="plain">'+s.achievements.map(a=>'<li>'+e(pretty(a.type))+': '+e(a.label)+'</li>').join('')+'</ul>':'')
       :'<form data-form="submission"><p class="small">This is a private record, not a send button.</p><label class="check"><input type="checkbox" name="confirmed" value="yes" required> I have already made the ask outside FAIL.</label><button type="submit">Record submission</button></form>')+
     '<div class="actions"><button data-action="new-journal">Write a reflection</button></div>'+close+
-    panel('history','History & changes',o.history?.length?'Replacement recorded':'Keep your options open')+(canRelease(o)?'<p class="small">Not ready to commit? Release this unused square without deleting your review.</p><button data-action="release-commitment">Release unused slot</button>':'')+
+    panel('history','History & changes',o.history?.length?'Replacement recorded':'Keep your options open')+(canRelease(o)?'<p class="small">Remove this planned ask without deleting your review.</p><button data-action="release-commitment">Remove from my challenge</button>':'')+
     (o.history?.length?'<ul class="plain">'+o.history.map(h=>'<li>'+e(byId(h.replacementId)?.title||h.replacementId)+' · '+e(h.at.slice(0,10))+' · '+e(h.reason)+'</li>').join('')+'</ul>':'<p class="small">No replacements. Replacing never deletes a previous attempt, review or reflection.</p>')+
     '<details><summary>Add a replacement</summary><form data-form="replacement" class="form-grid">'+
     '<label>New opportunity title<input name="title" maxlength="240" required></label><label>Organization or recipient'+textField('organization',240)+'</label>'+
@@ -353,7 +353,7 @@ function renderSettings(){
     '<form data-form="import" class="form-grid"><label>Atlas JSON or research CSV<input name="file" type="file" accept=".json,.csv,application/json,text/csv" required></label>'+
     '<label>Mode<select name="mode"><option value="merge">Merge by stable ID, preserving local work</option><option value="replace">Restore full JSON (replaces this workspace)</option></select></label><button type="submit">Validate and preview import</button></form>'+
     (proposedImport?'<div class="alert"><p><strong>'+e(proposedImport.label)+'</strong></p><p>'+proposedImport.snapshot.opportunities.length+' entries; '+(proposedImport.snapshot.journal?.length??0)+' reflections. '+(proposedImport.mode==='replace'?'Restoring replaces this local workspace. Back up first.':'Match is by stable ID only. Existing local review, preparation and submissions are preserved.')+'</p><button class="primary" data-action="confirm-import">'+(proposedImport.mode==='replace'?'Restore this backup':'Merge these records')+'</button> <button data-action="cancel-import">Cancel</button></div>':'')+
-    '</section><section class="panel"><h2>Synthetic examples</h2><p>Only imaginary organizations and reserved example URLs. Adds examples without removing your existing entries.</p><div class="actions">'+
+    '</section><section class="panel"><h2>Synthetic examples</h2><p>Only imaginary organizations and reserved example URLs. Includes a separate sample progress board; real activity is untouched.</p><div class="actions">'+
     [22,100,1000].map(n=>'<button data-action="demo" data-count="'+n+'">'+n+' demo records</button>').join('')+'</div></section>';
 }
 function toUpdate(next){
@@ -461,7 +461,7 @@ function workspace(o,standalone=false){
     '<div class="workspace-summary"><span>'+ico('clock')+e(duration(o)?duration(o)+' min':'Set time')+'</span><span>'+ico('check')+e(assessment[q.status])+'</span><span>'+ico('calendar')+e(o.deadline||pretty(o.availability))+'</span>'+
     (status?'<span class="status-label status-'+status+'">#'+slot+' · '+e(trailLabels[status])+'</span>':'')+'</div>'+
     '<div class="workspace-tabs" role="group" aria-label="Opportunity sections">'+workspaceTabs.map(([key,label])=>'<button data-action="workspace-tab" data-value="'+key+'" aria-pressed="'+(overlayTab===key)+'">'+label+'</button>').join('')+'</div>'+
-    '<div class="workspace-content"></div><footer class="workspace-footer">'+
+    '<p class="overlay-status small" data-overlay-status role="status"></p><div class="workspace-content"></div><footer class="workspace-footer">'+
     (o.applicationUrl?dynamicLink(o.applicationUrl,'Official opportunity'):'<span class="small muted">No official link recorded</span>')+
     (!status?'<button class="primary" data-action="commit" '+(!usable(o)?'disabled title="Verify eligibility and availability first"':'')+'>Add to my challenge</button>':!o.submission&&!o.history?.length?'<button class="primary" data-action="workspace-tab" data-value="preparation">Prepare ask</button>':'<button class="primary" data-action="workspace-tab" data-value="outcome">View outcome</button>')+'</footer></section>';
 }
@@ -489,7 +489,7 @@ function showOverlay(){
   if(!o&&!toolDialog)return;
   const dialog=document.createElement('dialog');dialog.id='opportunity-dialog';dialog.className='opportunity-dialog';
   dialog.setAttribute('aria-label',o?o.title:toolDialog==='filters'?'Filters':'Add opportunity');
-  dialog.innerHTML=o?workspace(o):'<div class="tool-dialog"><header class="workspace-header"><h2>'+(toolDialog==='filters'?'Filters':'Add opportunity')+'</h2>'+iconButton('close-overlay','Close','close')+'</header>'+
+  dialog.innerHTML=o?workspace(o):'<div class="tool-dialog"><header class="workspace-header"><h2>'+(toolDialog==='filters'?'Filters':'Add opportunity')+'</h2>'+iconButton('close-overlay','Close','close')+'</header><p class="overlay-status small" data-overlay-status role="status"></p>'+
     (toolDialog==='filters'?filterFields()+'<div class="actions"><button data-action="reset-filters">Clear filters</button><button class="primary" data-action="close-overlay">Done</button></div>':newOpportunityForm())+'</div>';
   app.append(dialog);dialog.showModal();
   dialog.addEventListener('cancel',ev=>{ev.preventDefault();closeOverlay();});
@@ -498,8 +498,8 @@ function showOverlay(){
   else for(const form of dialog.querySelectorAll('form[data-form]'))restoreFormDraft(form);
 }
 function closeOverlay(restore=true){
-  overlayId='';toolDialog='';const d=app.querySelector('#opportunity-dialog');if(d){if(d.open)d.close();d.remove();}
-  if(restore&&returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
+  const id=overlayId,previous=returnFocus,action=previous?.dataset.action,target=previous?.dataset.target;overlayId='';toolDialog='';const d=app.querySelector('#opportunity-dialog');if(d){if(d.open)d.close();d.remove();}
+  if(restore&&d){if(current==='dashboard'&&id)render();else if(current==='atlas'&&id)renderRows();const match=action&&target?app.querySelector('[data-action="'+CSS.escape(action)+'"][data-target="'+CSS.escape(target)+'"]'):action?app.querySelector('[data-action="'+CSS.escape(action)+'"]'):null;(previous?.isConnected?previous:match??app.querySelector('#query')??document.querySelector('#main'))?.focus({preventScroll:true});}
   returnFocus=null;
 }
 function focusRow(id,panelId){
@@ -574,8 +574,8 @@ async function click(ev){
   if(action==='demo'){
     try{await flushDrafts();}catch(err){transient(err.message);return;}
     const existing=new Set(state.opportunities.map(x=>x.id)), rows=sampleRows(Number(button.dataset.count)).filter(x=>!existing.has(x.id));
-    if(!rows.length){transient('This set of synthetic examples is already present.');return;}
-    if(await bulk({...state,opportunities:[...state.opportunities,...rows]})){render();transient(rows.length+' synthetic examples added.');}
+    const demo=seedDemoProgress([...state.opportunities.filter(demoRow),...rows]);
+    if(await bulk({...state,opportunities:[...realRows(),...demo]})){trailMode='demo';trailPage=0;render();transient(rows.length+' synthetic examples added. Demo board is ready.');}
     return;
   }
   if(!o)return;
@@ -594,13 +594,13 @@ async function click(ev){
   if(action==='commit'){
     if(isCommitted(o)||!usable(o))return;
     const review=commitmentReview(o,peerRows(o));
-    if(await saveOpportunity({...o,review},{refresh:true,rollbackOnFailure:true}))transient('Challenge #'+review.challengeSlot+' is yours. No preparation has started.');
+    if(await saveOpportunity({...o,review},{refresh:true,rollbackOnFailure:true}))transient('Added as ask #'+review.challengeSlot+'.');
     return;
   }
   if(action==='release-commitment'){
     if(!canRelease(o))return;
     const review={...o.review,updatedAt:now()};delete review.committedAt;delete review.challengeSlot;
-    if(await saveOpportunity({...o,review},{refresh:true,rollbackOnFailure:true}))transient('Unused commitment released. Your review is preserved.');
+    if(await saveOpportunity({...o,review},{refresh:true,rollbackOnFailure:true}))transient('Removed from your challenge. Your review is preserved.');
     return;
   }
   if(action==='save-feedback'){await saveFeedback(o.id);return;}
@@ -672,7 +672,7 @@ async function onSubmit(ev){
     return;
   }
   if(kind==='new-opportunity'){
-    const row={id:newId(),title:valTrim('title'),organization:valTrim('organization'),category:valTrim('category'),ask:valTrim('ask'),outcome:valTrim('outcome'),availability:field('availability'),createdAt:now()};
+    const row={id:newId(),title:valTrim('title'),organization:valTrim('organization')||'Not specified',category:valTrim('category')||'Other',ask:valTrim('ask'),outcome:valTrim('outcome')||'Not yet defined',availability:field('availability')||'unverified',createdAt:now()};
     optional(row,'deadline',dateValue(field('deadline')));optional(row,'applicationUrl',valTrim('applicationUrl'));
     if(await saveOpportunity(row)){clearFormDraft(draftKey(form));renderRows();focusRow(row.id);}
     return;
@@ -734,7 +734,7 @@ async function onSubmit(ev){
     catch{transient('The replacement could not be saved.');}
     return;
   }else return;
-  await saveOpportunity(next,{refresh:true,clearDraft:kind==='prepare'?draftKey(form):'',rollbackOnFailure:kind==='submission'});
+  await saveOpportunity(next,{refresh:true,clearDraft:draftKey(form),rollbackOnFailure:kind==='submission'});
 }
 app.addEventListener('click',ev=>{if(ev.target.closest('[data-full-page]')){closeOverlay(false);return;}void click(ev);});
 app.addEventListener('submit',ev=>{void onSubmit(ev);});
