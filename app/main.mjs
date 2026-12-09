@@ -63,6 +63,7 @@ const localFormKey=(kind,id)=>'fail.form.draft.'+kind+':'+id;
 function draftKey(form){
   if(!form)return '';
   if(form.dataset.form==='prepare')return localFormKey('prepare',form.closest('[data-id]')?.dataset.id??'');
+  if(form.dataset.form==='new-opportunity')return localFormKey('new-opportunity','new');
   if(form.dataset.form==='journal'&&journalEditing)return localFormKey('journal',journalEditing);
   return '';
 }
@@ -110,7 +111,7 @@ function route(tab){
 }
 function routeRead(){
   const hash=location.hash.slice(1);
-  if(hash.startsWith('opportunity/')){fullId=hash.slice(12);current='opportunity';}else if(tabs.includes(hash)){current=hash;fullId='';}
+  if(hash.startsWith('opportunity/')){fullId=decodeURIComponent(hash.slice(12));current='opportunity';}else if(tabs.includes(hash)){current=hash;fullId='';}
 }
 function render(){
   routeRead();
@@ -398,25 +399,19 @@ async function bulk(snapshot){
   finally{busy=false;}
 }
 function refreshCard(o){
-  const old=document.querySelector('[data-id="'+CSS.escape(o.id)+'"]');
-  if(!old)return;
-  const wasOpen=Boolean(old.querySelector('details[data-opportunity]')?.open), f=document.activeElement;
-  const localFocus=old.contains(f);
-  const openPanel=old.querySelector('[data-panel][open]')?.dataset.panel;
-  const openSubpanel=old.querySelector('[data-subpanel][open]')?.dataset.subpanel;
-  const marker=localFocus?f.dataset.action||f.name||f.dataset.review||'':'';
-  const fragment=document.createElement('template');fragment.innerHTML=card(o);
-  const next=fragment.content.firstElementChild;
-  old.replaceWith(next);
-  if(wasOpen){
-    const d=next.querySelector('details[data-opportunity]');d.open=true;d.querySelector('.details').innerHTML=detail(o);d.dataset.loaded='true';
-    if(openPanel){const p=d.querySelector('[data-panel="'+CSS.escape(openPanel)+'"]');if(p)p.open=true;}
-    if(openSubpanel){const p=d.querySelector('[data-subpanel="'+CSS.escape(openSubpanel)+'"]');if(p)p.open=true;}
-    restoreFormDraft(d.querySelector('form[data-form="prepare"]'));
+  const old=document.querySelector('article.card[data-id="'+CSS.escape(o.id)+'"]');
+  if(old){const t=document.createElement('template');t.innerHTML=card(o);old.replaceWith(t.content.firstElementChild);}
+  if(current==='dashboard'){
+    const board=document.querySelector('.trail-board');if(board)board.outerHTML=renderTrail(currentConfig());
   }
-  if(localFocus){
-    const x=marker?next.querySelector('[data-action="'+CSS.escape(marker)+'"],[name="'+CSS.escape(marker)+'"],[data-review="'+CSS.escape(marker)+'"]'):null;
-    (x??next.querySelector('[data-panel][open]>summary')??next.querySelector('summary'))?.focus({preventScroll:true});
+  const ws=document.querySelector('.opportunity-workspace[data-id="'+CSS.escape(o.id)+'"]');
+  if(ws){
+    const focus=document.activeElement, marker=ws.contains(focus)?focus.dataset.action||focus.name||focus.dataset.review:'';
+    const open=[...ws.querySelectorAll('details[open]')].map(d=>d.dataset.subpanel||d.dataset.panel).filter(Boolean);
+    const t=document.createElement('template');t.innerHTML=workspace(o,current==='opportunity');const next=t.content.firstElementChild;
+    ws.replaceWith(next);activateWorkspace(next);
+    for(const key of open){const d=next.querySelector('[data-subpanel="'+CSS.escape(key)+'"],[data-panel="'+CSS.escape(key)+'"]');if(d)d.open=true;}
+    if(marker)(next.querySelector('[data-action="'+CSS.escape(marker)+'"],[name="'+CSS.escape(marker)+'"],[data-review="'+CSS.escape(marker)+'"]')??next.querySelector('.workspace-tabs button[aria-pressed=true]'))?.focus({preventScroll:true});
   }
   updateClocks();
 }
@@ -456,25 +451,67 @@ async function flushDrafts(){
   if(saved.includes(false))throw new Error('Resolve unsaved feedback before changing the workspace.');
 }
 function changeBucket(bucket){filters={...defaultFilters(),bucket,sort:filters.sort};page=0;}
-function focusRow(id,panelId){
-  const item=byId(id);if(!item)return;
-  changeBucket('all');page=Math.floor(visibleRows().findIndex(o=>o.id===id)/pageSize());
-  current='atlas';
-  if(location.hash!=='#atlas')history.replaceState(null,'','#atlas');
-  render();
-  const el=document.querySelector('[data-id="'+CSS.escape(id)+'"] details[data-opportunity]');
-  if(el){
-    el.open=true;
-    if(panelId){loadDetails(el,item);const section=el.querySelector('[data-panel="'+CSS.escape(panelId)+'"]');if(section)section.open=true;}
-    (el.querySelector('[data-panel][open]>summary')??el.querySelector('summary'))?.focus({preventScroll:true});
-    el.closest('article').scrollIntoView({block:'nearest'});
+const workspaceTabs=[['research','Overview'],['feedback','Review'],['preparation','Prepare'],['outcome','Outcome'],['history','More']];
+function workspace(o,standalone=false){
+  const q=qualification(o,currentConfig().threshold),slot=trailheadSlots(peerRows(o)).find(x=>x.opportunity.id===o.id)?.slot;
+  const status=slot?trailheadStatus(o):null;
+  const title=standalone?'<h1>'+e(o.title)+'</h1>':'<h2 id="opportunity-title"><a href="#opportunity/'+encodeURIComponent(o.id)+'" data-full-page>'+e(o.title)+' <span aria-label="Open standalone page">↗</span></a></h2>';
+  return '<section class="opportunity-workspace" data-id="'+e(o.id)+'">'+
+    '<header class="workspace-header"><div><span class="category-tag '+tone(o.category)+'">'+e(o.category)+'</span>'+title+'<p class="small muted">'+(demoRow(o)?'Demo · ':'')+e(o.organization)+'</p></div><div class="workspace-actions">'+iconButton('bookmark','Bookmark','bookmark',o.review?.bookmarked??false)+iconButton('shortlist','Shortlist','shortlist',o.review?.disposition==='shortlisted')+(standalone?'':iconButton('close-overlay','Close opportunity','close'))+'</div></header>'+
+    '<div class="workspace-summary"><span>'+ico('clock')+e(duration(o)?duration(o)+' min':'Set time')+'</span><span>'+ico('check')+e(assessment[q.status])+'</span><span>'+ico('calendar')+e(o.deadline||pretty(o.availability))+'</span>'+
+    (status?'<span class="status-label status-'+status+'">#'+slot+' · '+e(trailLabels[status])+'</span>':'')+'</div>'+
+    '<div class="workspace-tabs" role="group" aria-label="Opportunity sections">'+workspaceTabs.map(([key,label])=>'<button data-action="workspace-tab" data-value="'+key+'" aria-pressed="'+(overlayTab===key)+'">'+label+'</button>').join('')+'</div>'+
+    '<div class="workspace-content"></div><footer class="workspace-footer">'+
+    (o.applicationUrl?dynamicLink(o.applicationUrl,'Official opportunity'):'<span class="small muted">No official link recorded</span>')+
+    (!status?'<button class="primary" data-action="commit" '+(!usable(o)?'disabled title="Verify eligibility and availability first"':'')+'>Add to my challenge</button>':!o.submission&&!o.history?.length?'<button class="primary" data-action="workspace-tab" data-value="preparation">Prepare ask</button>':'<button class="primary" data-action="workspace-tab" data-value="outcome">View outcome</button>')+'</footer></section>';
+}
+function activateWorkspace(ws){
+  if(!ws)return;
+  const o=byId(ws.dataset.id);if(!o)return;
+  const t=document.createElement('template');t.innerHTML=detail(o);
+  const section=id=>t.content.querySelector('[data-panel="'+id+'"]');
+  const content=ws.querySelector('.workspace-content');
+  for(const b of ws.querySelectorAll('.workspace-tabs button'))b.setAttribute('aria-pressed',String(b.dataset.value===overlayTab));
+  const chosen=section(overlayTab)||section('research');
+  content.replaceChildren(chosen.querySelector('.content-section'));
+  if(overlayTab==='research'){
+    const q=section('qualification');q.querySelector('summary').textContent='Eligibility evidence & corrections';content.append(q);
   }
+  for(const form of content.querySelectorAll('form[data-form]'))restoreFormDraft(form);
+  updateClocks();
+}
+function renderStandalone(){
+  const o=byId(fullId);return '<p><a href="#atlas">← Opportunity Atlas</a></p>'+(o?workspace(o,true):'<p>Opportunity not found.</p>');
+}
+function showOverlay(){
+  const existing=app.querySelector('#opportunity-dialog');if(existing){if(existing.open)existing.close();existing.remove();}
+  const o=byId(overlayId);
+  if(!o&&!toolDialog)return;
+  const dialog=document.createElement('dialog');dialog.id='opportunity-dialog';dialog.className='opportunity-dialog';
+  dialog.setAttribute('aria-label',o?o.title:toolDialog==='filters'?'Filters':'Add opportunity');
+  dialog.innerHTML=o?workspace(o):'<div class="tool-dialog"><header class="workspace-header"><h2>'+(toolDialog==='filters'?'Filters':'Add opportunity')+'</h2>'+iconButton('close-overlay','Close','close')+'</header>'+
+    (toolDialog==='filters'?filterFields()+'<div class="actions"><button data-action="reset-filters">Clear filters</button><button class="primary" data-action="close-overlay">Done</button></div>':newOpportunityForm())+'</div>';
+  app.append(dialog);dialog.showModal();
+  dialog.addEventListener('cancel',ev=>{ev.preventDefault();closeOverlay();});
+  dialog.addEventListener('click',ev=>{if(ev.target===dialog){const r=dialog.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)closeOverlay();}});
+  if(o)activateWorkspace(dialog.querySelector('.opportunity-workspace'));
+  else for(const form of dialog.querySelectorAll('form[data-form]'))restoreFormDraft(form);
+}
+function closeOverlay(restore=true){
+  overlayId='';toolDialog='';const d=app.querySelector('#opportunity-dialog');if(d){if(d.open)d.close();d.remove();}
+  if(restore&&returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
+  returnFocus=null;
+}
+function focusRow(id,panelId){
+  if(!byId(id))return;
+  if(!overlayId&&!toolDialog)returnFocus=document.activeElement;
+  overlayId=id;toolDialog='';overlayTab=workspaceTabs.some(([k])=>k===panelId)?panelId:'research';showOverlay();
 }
 function saveAnnotationFast(o,key){
-  const btn=document.querySelector('[data-id="'+CSS.escape(o.id)+'"] [data-action="'+key+'"]');
-  if(!btn)return;
-  const on=key==='bookmark'?Boolean(o.review.bookmarked):o.review.disposition==='shortlisted';
-  btn.textContent=key==='bookmark'?(on?'Bookmarked':'Bookmark'):(on?'Shortlisted':'Shortlist');btn.setAttribute('aria-pressed',String(on));
+  for(const btn of document.querySelectorAll('[data-id="'+CSS.escape(o.id)+'"] [data-action="'+key+'"]')){
+    const on=key==='bookmark'?Boolean(o.review.bookmarked):o.review.disposition==='shortlisted';
+    btn.setAttribute('aria-pressed',String(on));
+  }
 }
 function download(body,mime,file){
   const url=URL.createObjectURL(new Blob([body],{type:mime}));
@@ -487,8 +524,13 @@ async function click(ev){
   if(action==='to-atlas'){changeBucket('actionable');route('atlas');return;}
   if(action==='to-settings'){route('settings');return;}
   if(action==='open-row'){focusRow(button.dataset.target,button.dataset.panelTarget);return;}
+  if(action==='close-overlay'){closeOverlay();return;}
+  if(action==='filters'||action==='add-opportunity'){returnFocus=button;toolDialog=action;overlayId='';showOverlay();return;}
+  if(action==='workspace-tab'){const ws=button.closest('.opportunity-workspace');if(ws){overlayTab=button.dataset.value;activateWorkspace(ws);}return;}
+  if(action==='board-mode'){trailMode=button.dataset.value;trailPage=0;render();return;}
+  if(action==='clear-filter'){filters[button.dataset.value]=button.dataset.value==='bucket'?'all':'';page=0;renderRows();return;}
   if(action==='trail-previous'||action==='trail-next'){trailPage+=action==='trail-next'?1:-1;render();document.querySelector('.trail-board')?.scrollIntoView({block:'start'});return;}
-  if(action==='reset-filters'){filters={...defaultFilters(),bucket:'all'};page=0;render();document.querySelector('#query')?.focus();return;}
+  if(action==='reset-filters'){filters={...defaultFilters(),bucket:'all'};page=0;render();if(!toolDialog)document.querySelector('#query')?.focus();return;}
   if(action==='previous'||action==='next'){
     page+=action==='next'?1:-1;renderRows();
     document.querySelector('#atlas-results article h2')?.setAttribute('tabindex','-1');
@@ -500,19 +542,17 @@ async function click(ev){
     if(!candidates.length){transient('No actionable unsubmitted entries available.');return;}
     focusRow(candidates[Math.floor(Math.random()*candidates.length)].id);return;
   }
-  if(action==='card-size'){
+  if(action==='card-size'||action==='atlas-view'){
     const size=button.dataset.value;
-    if(!['small','medium','large','list'].includes(size))return;
-    const config={...state.config,view:size==='list'?'list':'cards',cardSize:size==='list'?currentConfig().cardSize:size};
-    try{
-      await track(repo.writeMeta({...state,config}));state.config=config;
-      const out=document.querySelector('#atlas-results');if(out)out.className=atlasClass();
-      for(const b of document.querySelectorAll('[data-action="card-size"]'))b.setAttribute('aria-pressed',String(b.dataset.value===size));
-    }catch(err){transient('Could not save layout.');}
+    if(action==='card-size'&&!['small','medium','large'].includes(size))return;
+    if(action==='atlas-view'&&!['cards','list','carousel'].includes(size))return;
+    if(!repo)return;
+    const config={...state.config,...(action==='card-size'?{cardSize:size}:{view:size})};
+    try{await track(repo.writeMeta({...state,config}));state.config=config;page=0;render();document.querySelector('[data-action="'+action+'"][data-value="'+size+'"]')?.focus();}catch(err){transient('Could not save layout.');}
     return;
   }
   if(action==='new-journal'||action==='open-journal'){
-    journalEditing=action==='open-journal'?button.dataset.target:'new:'+(id??'');route('journal');
+    journalEditing=action==='open-journal'?button.dataset.target:'new:'+(id??'');closeOverlay(false);route('journal');
     setTimeout(()=>document.querySelector('form[data-form="journal"] input[name="title"]')?.focus(),0);return;
   }
   if(action==='cancel-journal'){journalEditing='';render();document.querySelector('[data-action="new-journal"]')?.focus();return;}
@@ -634,7 +674,7 @@ async function onSubmit(ev){
   if(kind==='new-opportunity'){
     const row={id:newId(),title:valTrim('title'),organization:valTrim('organization'),category:valTrim('category'),ask:valTrim('ask'),outcome:valTrim('outcome'),availability:field('availability'),createdAt:now()};
     optional(row,'deadline',dateValue(field('deadline')));optional(row,'applicationUrl',valTrim('applicationUrl'));
-    if(await saveOpportunity(row))focusRow(row.id);
+    if(await saveOpportunity(row)){clearFormDraft(draftKey(form));renderRows();focusRow(row.id);}
     return;
   }
   if(!o)return;
@@ -696,7 +736,7 @@ async function onSubmit(ev){
   }else return;
   await saveOpportunity(next,{refresh:true,clearDraft:kind==='prepare'?draftKey(form):'',rollbackOnFailure:kind==='submission'});
 }
-app.addEventListener('click',ev=>{void click(ev);});
+app.addEventListener('click',ev=>{if(ev.target.closest('[data-full-page]')){closeOverlay(false);return;}void click(ev);});
 app.addEventListener('submit',ev=>{void onSubmit(ev);});
 function loadDetails(d,o){
   if(!o||d.dataset.loaded)return;
@@ -712,6 +752,7 @@ app.addEventListener('change',ev=>{
   const el=ev.target;
   saveFormDraft(el.closest('form[data-form]'));
   if(el.dataset.filter){filters[el.dataset.filter]=el.value;page=0;renderRows();}
+  if(el.dataset.layout==='columns'&&repo){const config={...state.config,gridColumns:Number(el.value)};void track(repo.writeMeta({...state,config})).then(()=>{state.config=config;renderRows();}).catch(()=>transient('Could not save grid size.'));}
   if(el.dataset.review && repo){
     const o=byId(el.closest('[data-id]')?.dataset.id);
     if(!o)return;
@@ -726,7 +767,7 @@ app.addEventListener('input',ev=>{
   if(el.id==='query'){filters.query=el.value;page=0;renderRows();}
   if(el.hasAttribute('data-feedback')&&repo)queueFeedback(el.closest('[data-id]').dataset.id,el.value);
 });
-window.addEventListener('hashchange',()=>{routeRead();render();document.querySelector('#main')?.focus();});
+window.addEventListener('hashchange',()=>{closeOverlay(false);routeRead();render();document.querySelector('#main')?.focus();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void flushDrafts().catch(()=>{});});
 setInterval(updateClocks,1000);
 try{
