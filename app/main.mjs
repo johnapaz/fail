@@ -6,7 +6,7 @@ import {fromCsv,toCsv} from './csv.mjs';
 const app=document.querySelector('#app'), live=document.querySelector('#live');
 const tabs=['dashboard','atlas','journal','settings'];
 const assessment={qualified:'Qualified',credible_exception:'Credible route',undetermined:'Needs evidence',ineligible:'Not eligible'};
-const names={pending:'Pending',rejected:'Explicit rejection',accepted:'Accepted',unanswered:'Unanswered',withdrawn:'Withdrawn',formal:'Formal criteria',discretionary:'Discretionary',open:'Open',rolling:'Rolling',upcoming:'Upcoming',unverified:'Unverified',closed:'Closed',unreviewed:'Not yet reviewed',shortlisted:'Shortlisted',research:'Research further',deferred:'Deferred',replacement:'Replacement candidate',micro:'Micro',small:'Small',medium:'Medium',large:'Large',special:'Special project',inactive:'Not started',active:'Active',simplified:'Simplified',finished:'Finished',not_applicable:'Not applicable',met:'Met',unmet:'Not met',unknown:'Unknown',finalist:'Finalist',invitation:'Unexpected invitation',connection:'New connection',creative_work:'Creative work completed',lesson:'Lesson learned',other:'Other positive outcome',private:'Private',selected:'Selected for possible publication',draft:'Draft',ready:'Ready to consider for publication',published:'Already published elsewhere'};
+const names={pending:'Pending',rejected:'Rejected',accepted:'Accepted',unanswered:'Unanswered',withdrawn:'Withdrawn',formal:'Formal criteria',discretionary:'Discretionary',open:'Open',rolling:'Rolling',upcoming:'Upcoming',unverified:'Unverified',closed:'Closed',unreviewed:'Not yet reviewed',shortlisted:'Shortlisted',research:'Research further',deferred:'Deferred',replacement:'Replacement candidate',micro:'Micro',small:'Small',medium:'Medium',large:'Large',special:'Special project',inactive:'Not started',active:'Active',simplified:'Simplified',finished:'Finished',not_applicable:'Not applicable',met:'Met',unmet:'Not met',unknown:'Unknown',finalist:'Finalist',invitation:'Unexpected invitation',connection:'New connection',creative_work:'Creative work completed',lesson:'Lesson learned',other:'Other positive outcome',private:'Private',selected:'Selected for possible publication',draft:'Draft',ready:'Ready to consider for publication',published:'Already published elsewhere'};
 const pageSize=()=>currentConfig().view==='carousel'?1:currentConfig().view==='list'?20:12;
 const empty={schemaVersion:1,profile:{},config:{},opportunities:[],journal:[]};
 let state=structuredClone(empty), repo, validate, current='dashboard', page=0, proposedImport=null, journalEditing='', storeFailure='', busy=false;
@@ -78,9 +78,10 @@ function restoreFormDraft(form){
   let values=formDrafts.get(key);
   try{values??=JSON.parse(localStorage.getItem(key)??'null');}catch{}
   if(!values)return;
-  for(const name of Object.keys(values)){
-    const el=form.elements.namedItem(name);
-    if(el instanceof HTMLElement&&typeof values[name]==='string'&&!el.readOnly)el.value=values[name];
+  for(const el of form.elements){
+    if(!(el instanceof HTMLElement)||!el.name||el.readOnly)continue;
+    if(el.type==='checkbox'){el.checked=Object.hasOwn(values,el.name);continue;}
+    if(typeof values[el.name]==='string'&&el.type!=='file')el.value=values[el.name];
   }
 }
 function clearFormDraft(key){
@@ -160,6 +161,7 @@ function renderTrail(c){
 function renderDashboard(){
   const c=currentConfig(), rows=trailRows().rows, d=dashboard(rows,c);
   const queued=trailheadSlots(rows).map(x=>x.opportunity).filter(o=>trailheadStatus(o)==='committed');
+  const reflections=state.journal.filter(j=>Boolean(j.opportunityId?.startsWith('demo-'))===(trailRows().mode==='demo'));
   const active=[...d.active].sort((a,b)=>(a.preparation.personalCutoff||'9999').localeCompare(b.preparation.personalCutoff||'9999'));
   const upcoming=[...rows].filter(o=>!o.submission&&(o.preparation?.personalCutoff||'')>=dateLocal()).sort((a,b)=>a.preparation.personalCutoff.localeCompare(b.preparation.personalCutoff)).slice(0,3);
   
@@ -173,7 +175,7 @@ function renderDashboard(){
     (queued.length?'<h3>Planned, ready when you are</h3><ul class="plain">'+queued.slice(0,3).map(o=>'<li><button class="subtle" data-action="open-row" data-target="'+e(o.id)+'" data-panel-target="preparation">'+e(o.title)+'</button><p class="small">'+e(o.firstAction||o.preparation?.minimum||'Choose a small first step.')+'</p></li>').join('')+'</ul>':'')+
     (upcoming.length?'<h3>Personal cutoffs</h3><ul>'+upcoming.map(o=>'<li>'+e(o.title)+' · '+date(o.preparation.personalCutoff)+'</li>').join('')+'</ul>':'')+'</section>'+
     '<section class="panel"><h2>Recent reflections</h2>'+
-    (state.journal.length?'<ul class="plain">'+[...state.journal].sort((a,b)=>(b.updatedAt||b.createdAt).localeCompare(a.updatedAt||a.createdAt)).slice(0,3).map(j=>'<li><button class="subtle" data-action="open-journal" data-target="'+e(j.id)+'">'+e(j.title)+'</button></li>').join('')+'</ul>':'<p>Capture what you learned whenever you want. Entries stay private.</p>')+
+    (reflections.length?'<ul class="plain">'+[...reflections].sort((a,b)=>(b.updatedAt||b.createdAt).localeCompare(a.updatedAt||a.createdAt)).slice(0,3).map(j=>'<li><button class="subtle" data-action="open-journal" data-target="'+e(j.id)+'">'+e(j.title)+'</button></li>').join('')+'</ul>':'<p>Capture what you learned whenever you want. Entries stay private.</p>')+
     '<button data-action="new-journal">Write a reflection</button></section></div>'+
     (!state.opportunities.length?'<section class="panel"><h2>Start with your work, or a demo</h2><p>Enter one real ask, import your private Atlas export, or load synthetic opportunities to explore.</p><div class="actions"><button data-action="to-atlas">Add an opportunity</button><button data-action="to-settings">Import or try synthetic data</button></div></section>':'');
 }
@@ -542,7 +544,7 @@ async function click(ev){
     return;
   }
   if(action==='surprise'){
-    const candidates=state.opportunities.filter(usable);
+    const candidates=(current==='dashboard'?trailRows().rows:visibleRows()).filter(usable);
     if(!candidates.length){transient('No actionable unsubmitted entries available.');return;}
     focusRow(candidates[Math.floor(Math.random()*candidates.length)].id);return;
   }
